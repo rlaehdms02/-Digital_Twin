@@ -15,7 +15,9 @@ def read_json(filename: str):
 def load_building() -> dict:
     nodes = read_json("nodes.json")
     edges = read_json("edges.json")
+    qr_codes = read_json("qr_codes.json")
     return {
         "nodes": {n["id"]: n for n in nodes},
         "edges": {e["id"]: e for e in edges},
+        "qr_by_token": {q["token"]: q for q in qr_codes},
     }

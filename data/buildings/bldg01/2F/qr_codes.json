@@ -1,0 +1,7 @@
+[
+  { "id": "QR-2F-01", "token": "k7Qp2a", "node_id": "P1", "viewer_heading_deg": 90,  "mount": "엘리베이터 우측 벽, 바닥에서 1.4m", "url": "https://safeexit.example/s/k7Qp2a" },
+  { "id": "QR-2F-02", "token": "m3Xr8d", "node_id": "P2", "viewer_heading_deg": 0,   "mount": "201호 문 옆 기둥, 1.4m",          "url": "https://safeexit.example/s/m3Xr8d" },
+  { "id": "QR-2F-03", "token": "b9Lw4t", "node_id": "P3", "viewer_heading_deg": 90,  "mount": "교차로 동쪽 벽, 1.4m",            "url": "https://safeexit.example/s/b9Lw4t" },
+  { "id": "QR-2F-04", "token": "z2Hn6c", "node_id": "P4", "viewer_heading_deg": 0,   "mount": "출구 전 복도 북쪽 벽, 1.4m",       "url": "https://safeexit.example/s/z2Hn6c" },
+  { "id": "QR-2F-05", "token": "f5Ve1y", "node_id": "P5", "viewer_heading_deg": 180, "mount": "화장실 입구 맞은편 벽, 1.4m",      "url": "https://safeexit.example/s/f5Ve1y" }
+]

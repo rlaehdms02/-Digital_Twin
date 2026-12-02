@@ -24,6 +24,10 @@ class FireRequest(BaseModel):
     block_edges: list[str] = []
 
 
+class ScanRequest(BaseModel):
+    token: str
+
+
 # ---------- 공통 함수 ----------
 def check_node(node_id: str):
     if node_id not in building["nodes"]:
@@ -80,6 +84,21 @@ def list_edges():
 def get_route(node_id: str):
     check_node(node_id)
     return find_route(building, node_id, state.blocked_edges)
+
+
+@app.post("/scan")
+def scan_qr(req: ScanRequest):
+    qr = building["qr_by_token"].get(req.token)
+    if qr is None:
+        raise HTTPException(status_code=404, detail="등록되지 않은 QR 코드입니다")
+    node_id = qr["node_id"]
+    return {
+        "qr_id": qr["id"],
+        "node": building["nodes"][node_id],
+        "viewer_heading_deg": qr["viewer_heading_deg"],
+        "route": find_route(building, node_id, state.blocked_edges),
+        "state": state.to_dict(),
+    }
 
 
 @app.get("/state")

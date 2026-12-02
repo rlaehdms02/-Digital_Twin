@@ -73,3 +73,22 @@ def test_websocket_receives_new_route_on_fire():
         assert update["type"] == "route_update"
         assert update["route"]["path"] == ["P1", "P5", "P3", "P4", "Exit_A"]
         assert update["state"]["emergency"] is True
+
+# ---------- QR 스캔 ----------
+def test_scan_known_token():
+    res = client.post("/scan", json={"token": "k7Qp2a"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["node"]["id"] == "P1"
+    assert body["route"]["path"][0] == "P1"
+
+
+def test_scan_reflects_current_fire():
+    client.post("/event/fire", json={"node_id": "P2", "block_edges": ["E_P2_P3"]})
+    body = client.post("/scan", json={"token": "k7Qp2a"}).json()
+    assert body["route"]["path"] == ["P1", "P5", "P3", "P4", "Exit_A"]
+    assert body["state"]["emergency"] is True
+
+
+def test_scan_unknown_token_is_404():
+    assert client.post("/scan", json={"token": "nope"}).status_code == 404
