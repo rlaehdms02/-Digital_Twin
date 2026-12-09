@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeExit 대피 안내</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>SafeExit</h1>
+    <span id="conn" class="conn off">연결 안 됨</span>
+  </header>
+
+  <!-- 화재 경고 배너: 평상시에는 숨김 -->
+  <div id="alert" class="alert hidden">
+    🔥 화재 발생 — 안내가 바뀌었습니다
+  </div>
+
+  <!-- QR 대신 테스트용 위치 선택 -->
+  <section id="picker" class="card">
+    <p>현재 위치의 QR을 스캔하세요</p>
+    <p class="hint">(테스트용: 아래 버튼이 QR 스캔을 대신합니다)</p>
+    <div class="buttons">
+      <button data-token="k7Qp2a">P1</button>
+      <button data-token="m3Xr8d">P2</button>
+      <button data-token="b9Lw4t">P3</button>
+      <button data-token="z2Hn6c">P4</button>
+      <button data-token="f5Ve1y">P5</button>
+    </div>
+  </section>
+
+  <!-- 안내 화면: 위치를 알기 전에는 숨김 -->
+  <section id="guide" class="hidden">
+    <div class="card">
+      <div class="label">현재 위치</div>
+      <div id="location" class="big">-</div>
+    </div>
+
+    <div class="card next">
+      <div id="arrow" class="arrow">↑</div>
+      <div id="next-text" class="big">-</div>
+      <div id="summary" class="hint">-</div>
+    </div>
+
+    <div class="card">
+      <div class="label">전체 안내</div>
+      <ol id="steps"></ol>
+    </div>
+
+    <button id="voice" class="wide">🔊 음성 안내 켜기</button>
+  </section>
+
+  <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

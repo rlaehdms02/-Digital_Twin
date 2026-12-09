@@ -171,3 +171,12 @@ def get_building():
         "exits": [n["id"] for n in building["nodes"].values() if n["type"] == "exit"],
         "qr_codes": qr_codes,
     }
+
+
+# ---------- 모바일 뷰어 화면 ----------
+from pathlib import Path
+
+from fastapi.staticfiles import StaticFiles
+
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
