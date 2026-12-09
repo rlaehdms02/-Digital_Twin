@@ -133,3 +133,19 @@ def test_instructions_at_exit():
 def test_no_instructions_when_unreachable():
     client.post("/event/block", json={"edge_id": "E_P4_EXIT"})
     assert client.get("/route/P1").json()["instructions"] == []
+
+
+# ---------- 건물 전체 데이터 ----------
+def test_building_contains_everything():
+    body = client.get("/building").json()
+    assert len(body["nodes"]) == 6
+    assert len(body["edges"]) == 6
+    assert body["exits"] == ["Exit_A"]
+    assert len(body["qr_codes"]) == 5
+
+
+def test_building_hides_qr_tokens():
+    body = client.get("/building").json()
+    for qr in body["qr_codes"]:
+        assert "token" not in qr
+        assert "url" not in qr

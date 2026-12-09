@@ -153,3 +153,21 @@ async def websocket_endpoint(ws: WebSocket, node_id: str):
             await ws.receive_text()  # 연결 유지용 (클라이언트 메시지는 지금은 무시)
     except WebSocketDisconnect:
         manager.disconnect(ws)
+
+
+# ---------- 건물 전체 데이터 ----------
+@app.get("/building")
+def get_building():
+    """뷰어·Unity 가 처음 켜질 때 한 번 받아 가는 건물 전체 데이터"""
+    qr_codes = [
+        {k: v for k, v in qr.items() if k not in ("token", "url")}
+        for qr in building["qr_by_token"].values()
+    ]
+    return {
+        "building_id": "bldg01",
+        "floor_id": "2F",
+        "nodes": list(building["nodes"].values()),
+        "edges": list(building["edges"].values()),
+        "exits": [n["id"] for n in building["nodes"].values() if n["type"] == "exit"],
+        "qr_codes": qr_codes,
+    }
