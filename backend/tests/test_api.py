@@ -92,3 +92,44 @@ def test_scan_reflects_current_fire():
 
 def test_scan_unknown_token_is_404():
     assert client.post("/scan", json={"token": "nope"}).status_code == 404
+
+
+# ---------- 안내 문장 ----------
+def texts(route):
+    return [step["text"] for step in route["instructions"]]
+
+
+def test_instructions_normal():
+    route = client.get("/route/P1").json()
+    assert texts(route) == [
+        "직진 24m 후 좌회전",
+        "직진 8m 후 우회전",
+        "직진 4m 후 출구 도착",
+    ]
+
+
+def test_instructions_detour_when_p2_fire():
+    client.post("/event/fire", json={"node_id": "P2", "block_edges": ["E_P2_P3"]})
+    route = client.get("/route/P1").json()
+    assert texts(route) == [
+        "직진 8m 후 좌회전",
+        "직진 24m 후 좌회전",
+        "직진 16m 후 우회전",
+        "직진 4m 후 출구 도착",
+    ]
+
+
+def test_instructions_total_distance_matches_route():
+    route = client.get("/route/P1").json()
+    total = sum(step["distance_m"] for step in route["instructions"])
+    assert total == route["distance_m"]
+
+
+def test_instructions_at_exit():
+    route = client.get("/route/Exit_A").json()
+    assert texts(route) == ["출구에 도착했습니다"]
+
+
+def test_no_instructions_when_unreachable():
+    client.post("/event/block", json={"edge_id": "E_P4_EXIT"})
+    assert client.get("/route/P1").json()["instructions"] == []
