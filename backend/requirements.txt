@@ -2,4 +2,4 @@ fastapi
 uvicorn[standard]
 networkx
 pytest
-httpx
+httpxqrcode[pil]

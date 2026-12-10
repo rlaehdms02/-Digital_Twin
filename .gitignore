@@ -4,4 +4,4 @@ __pycache__/
 unity/SafeExit/Library/
 unity/SafeExit/Temp/
 unity/SafeExit/Logs/
-unity/SafeExit/UserSettings/
+unity/SafeExit/UserSettings/tools/out/
