@@ -120,9 +120,14 @@ document.querySelectorAll("[data-token]").forEach((btn) =>
 );
 
 document.getElementById("voice").addEventListener("click", (e) => {
-  voiceOn = true;
-  e.target.textContent = "🔊 음성 안내 켜짐";
-  announce(document.getElementById("next-text").textContent, false);
+  voiceOn = !voiceOn;   // 누를 때마다 켜짐 ↔ 꺼짐
+  if (voiceOn) {
+    e.target.textContent = "🔊 음성 안내 켜짐 (누르면 끄기)";
+    announce(document.getElementById("next-text").textContent, false);
+  } else {
+    e.target.textContent = "🔇 음성 안내 꺼짐 (누르면 켜기)";
+    speechSynthesis.cancel();   // 읽고 있던 문장도 바로 멈춤
+  }
 });
 
 // QR 주소로 들어온 경우: /app/?t=k7Qp2a
