@@ -149,3 +149,22 @@ def test_building_hides_qr_tokens():
     for qr in body["qr_codes"]:
         assert "token" not in qr
         assert "url" not in qr
+
+
+# ---------- 파노라마 ----------
+def test_panorama_info():
+    body = client.get("/panorama/P1").json()
+    assert body["node_id"] == "P1"
+    assert body["url"] == "/pano/P1.jpg"
+    edge_ids = {h["edge_id"] for h in body["hotspots"]}
+    assert {"E_P1_P2", "E_P1_P5"} <= edge_ids
+
+
+def test_panorama_image_is_served():
+    res = client.get("/pano/P1.jpg")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "image/jpeg"
+
+
+def test_exit_has_no_panorama():
+    assert client.get("/panorama/Exit_A").status_code == 404

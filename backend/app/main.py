@@ -180,3 +180,26 @@ from fastapi.staticfiles import StaticFiles
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
+
+
+# ---------- 파노라마 ----------
+import json
+
+PANO_DIR = Path(__file__).resolve().parents[2] / "data" / "buildings" / "bldg01" / "2F"
+panoramas = {
+    p["node_id"]: p
+    for p in json.loads((PANO_DIR / "panoramas.json").read_text(encoding="utf-8"))
+}
+
+
+@app.get("/panorama/{node_id}")
+def get_panorama(node_id: str):
+    """노드의 360° 사진 정보 (이미지 주소, 북쪽 방향, 핫스팟)"""
+    check_node(node_id)
+    pano = panoramas.get(node_id)
+    if pano is None:
+        raise HTTPException(status_code=404, detail=f"{node_id} 에는 파노라마가 없습니다")
+    return {**pano, "url": f"/pano/{Path(pano['file']).name}"}
+
+
+app.mount("/pano", StaticFiles(directory=PANO_DIR / "panoramas"), name="pano")
