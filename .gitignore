@@ -11,3 +11,5 @@ unity/SafeExit/[Bb]uild*/
 unity/SafeExit/*.csproj
 unity/SafeExit/*.sln
 unity/SafeExit/*.slnx
+
+unity/SafeExit/UserSettings/
