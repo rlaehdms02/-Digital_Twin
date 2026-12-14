@@ -5,3 +5,9 @@ unity/SafeExit/Library/
 unity/SafeExit/Temp/
 unity/SafeExit/Logs/
 unity/SafeExit/UserSettings/tools/out/
+
+unity/SafeExit/[Oo]bj/
+unity/SafeExit/[Bb]uild*/
+unity/SafeExit/*.csproj
+unity/SafeExit/*.sln
+unity/SafeExit/*.slnx
