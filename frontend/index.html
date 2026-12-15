@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header>
@@ -44,9 +44,19 @@
       <div id="location" class="big">-</div>
     </div>
 
+    <!-- 길찾기: 평상시에는 원하는 목적지를 고를 수 있다 (화재가 나면 자동으로 출구 안내) -->
+    <div class="card">
+      <div class="label">목적지</div>
+      <select id="dest" class="dest">
+        <option value="">🚪 가장 가까운 출구</option>
+      </select>
+      <div id="mode" class="hint">🚪 가장 가까운 출구 안내</div>
+    </div>
+
     <div class="card pano-card">
       <div id="pano"></div>
       <div class="hint">화면을 끌어서 주변을 둘러보세요 · 초록 화살표 방향으로 이동</div>
+      <button id="gyro" class="gyro hidden">🧭 폰 방향 따라가기</button>
     </div>
 
     <div class="card next">
@@ -87,6 +97,6 @@
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

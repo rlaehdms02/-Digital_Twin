@@ -22,6 +22,8 @@ let wakeLockPending = false;
 let lastUpdateAt = null;  // 서버에서 마지막으로 안내를 받은 시각 (ms)
 let retry = 0;            // 재연결 시도 횟수 (간격을 1초, 2초, 4초… 로 늘림)
 let retryTimer = null;
+let destination = "";     // 길찾기 목적지 노드 ("" = 가장 가까운 출구)
+let nodeNames = {};       // { P1: "서측 복도 끝 ...", ... } 목적지 목록·안내 문구용
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -34,11 +36,25 @@ function render(route, state) {
   // 1-1) 360° 사진 위 화살표 갱신
   updateHotspots(route, state);
 
+  // 1-1-1) 지금 무슨 안내를 하고 있는지 (길찾기 / 출구 / 화재)
+  updateModeLabel(route, state);
+
   // 1-2) 화재 모드 화면 (경로가 바뀌면 사진을 보고 있었어도 화재 화면을 다시 띄운다)
   current = { route, state };
   const keyNow = route.reachable ? route.path.join(",") : "unreachable";
   if (lastPathKey !== "" && keyNow !== lastPathKey) fireViewClosed = false;
   renderFire(route, state);
+
+  // 2-1) 길찾기 중 목적지로 가는 길이 막혔을 때 (평상시라 119 안내는 하지 않는다)
+  if (!route.reachable && route.goal && !state.emergency) {
+    nextCard.classList.add("danger");
+    document.getElementById("arrow").textContent = "🚧";
+    document.getElementById("next-text").textContent = "목적지로 가는 길이 막혀 있습니다";
+    document.getElementById("summary").textContent = "다른 목적지를 고르거나 '가장 가까운 출구'로 바꾸세요";
+    stepsCard.classList.add("hidden");
+    lastPathKey = "blocked";
+    return;
+  }
 
   // 2) 출구까지 갈 수 없을 때
   if (!route.reachable) {
@@ -55,10 +71,11 @@ function render(route, state) {
 
   // 3) 다음 안내 (첫 번째 문장)
   const first = route.instructions[0];
-  document.getElementById("arrow").textContent = ARROWS[first.action] || "↑";
-  document.getElementById("next-text").textContent = first.text;
+  const turn = startTurn(route);       // 화재 화면과 같게: 지금 당장 어느 쪽으로 돌지
+  document.getElementById("arrow").textContent = turn ? turn.icon : (ARROWS[first.action] || "↑");
+  document.getElementById("next-text").textContent = turn && turn.text ? `${turn.text} ${first.text}` : first.text;
   document.getElementById("summary").textContent =
-    `출구까지 ${Math.round(route.distance_m)}m · ${route.path.join(" → ")}`;
+    `${route.goal ? "목적지" : "출구"}까지 ${Math.round(route.distance_m)}m · ${route.path.join(" → ")}`;
 
   // 4) 전체 안내 목록
   const list = document.getElementById("steps");
@@ -228,8 +245,10 @@ async function scan(token) {
     console.error("파노라마 오류:", err);   // 사진이 안 떠도 안내는 계속
     document.querySelector(".pano-card").classList.add("hidden");
   }
+  destination = "";
   render(data.route, data.state);
   if (fromCache) setOnline(false);
+  loadDestinations();
   connect();
 }
 
@@ -240,6 +259,70 @@ function showNoData() {
     "<p>이 위치의 안내 정보를 불러오지 못했습니다.<br>" +
     "<b>벽에 붙은 피난안내도와 초록색 비상구 표시등</b>을 따라 대피하세요.</p>" +
     "<p class=\"hint\">인터넷이 연결되면 QR 을 다시 스캔하세요 · 비상시 119</p>";
+}
+
+// ---------- 길찾기 모드 ----------
+// 목적지 목록: 건물의 모든 위치 중 지금 위치를 뺀 것
+async function loadDestinations() {
+  const select = document.getElementById("dest");
+  try {
+    const res = await fetch(`${API}/building`);
+    if (!res.ok) throw new Error(res.status);
+    const b = await res.json();
+    nodeNames = Object.fromEntries(b.nodes.map((n) => [n.id, n.name]));
+    select.innerHTML = '<option value="">🚪 가장 가까운 출구</option>';
+    b.nodes
+      .filter((n) => n.id !== nodeId)
+      .forEach((n) => {
+        const opt = document.createElement("option");
+        opt.value = n.id;
+        opt.textContent = `${n.type === "exit" ? "🚪" : "📍"} ${n.id} · ${n.name}`;
+        select.appendChild(opt);
+      });
+  } catch (err) {
+    console.warn("목적지 목록을 못 받았습니다:", err);   // 오프라인이면 출구 안내만
+  }
+}
+
+// 지금 목적지 기준으로 경로를 서버에서 다시 받아 그린다 (화재 중에는 출구 안내 유지)
+async function refreshRoute(state) {
+  const st = state || (current ? current.state : { emergency: false, blocked_edges: [], fires: [] });
+  if (st.emergency || !nodeId) return;
+  const url = destination
+    ? `${API}/route/${nodeId}?to=${encodeURIComponent(destination)}`
+    : `${API}/route/${nodeId}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    render(await res.json(), st);
+  } catch (err) {
+    console.warn("경로를 못 받았습니다:", err);
+  }
+}
+
+function updateModeLabel(route, state) {
+  const mode = document.getElementById("mode");
+  const select = document.getElementById("dest");
+  select.disabled = !!state.emergency;          // 화재 중에는 목적지를 못 바꾼다
+  if (state.emergency) {
+    mode.textContent = destination
+      ? "🔥 화재 발생 — 목적지 안내를 멈추고 가장 가까운 출구로 안내합니다"
+      : "🔥 화재 발생 — 가장 가까운 출구로 안내합니다";
+  } else if (route.goal) {
+    mode.textContent = `🧭 길찾기 모드 · ${route.goal} ${nodeNames[route.goal] || ""}`;
+  } else {
+    mode.textContent = "🚪 가장 가까운 출구 안내";
+  }
+}
+
+// ---------- 자이로 (폰을 돌리면 파노라마도 같이 돈다, https + 휴대폰에서만) ----------
+function updateGyroButton() {
+  const btn = document.getElementById("gyro");
+  if (!viewer || !viewer.isOrientationSupported()) { btn.classList.add("hidden"); return; }
+  btn.classList.remove("hidden");
+  const on = viewer.isOrientationActive();
+  btn.classList.toggle("on", on);
+  btn.textContent = on ? "🧭 폰 방향 따라가기 켜짐 (누르면 끄기)" : "🧭 폰 방향 따라가기 꺼짐 (누르면 켜기)";
 }
 
 // ---------- 폰에 저장 (localStorage) ----------
@@ -284,6 +367,7 @@ async function loadPanorama(id) {
     if (latest) updateHotspots(latest.route, latest.state);
     // 자이로(휴대폰 기울기)는 https + 휴대폰에서만 지원된다. 지원될 때만 켠다
     if (viewer.isOrientationSupported()) viewer.startOrientation();
+    setTimeout(updateGyroButton, 500);
   });
 }
 
@@ -350,9 +434,13 @@ function connect() {
     const msg = JSON.parse(e.data);
     if (msg.type !== "route_update") return;
     lastUpdateAt = Date.now();
-    save(`last:${nodeId}`, { route: msg.route, state: msg.state, at: lastUpdateAt });
-    render(msg.route, msg.state);
+    save(`last:${nodeId}`, { route: msg.route, state: msg.state, at: lastUpdateAt });   // 오프라인 대비는 항상 '출구' 경로
     setOnline(true);
+    if (destination && !msg.state.emergency) {
+      refreshRoute(msg.state);          // 길찾기 중이면 목적지까지 경로를 다시 받아 온다
+    } else {
+      render(msg.route, msg.state);     // 평상시 출구 안내, 또는 화재 → 무조건 출구 안내
+    }
   };
   ws.onclose = () => {
     // 끊기면 1초, 2초, 4초, 8초, 15초(최대) 간격으로 다시 연결
@@ -391,6 +479,20 @@ document.querySelectorAll("[data-token]").forEach((btn) =>
 );
 
 document.getElementById("voice").addEventListener("click", () => setVoice(!voiceOn));
+
+// 목적지를 고르면 그 목적지까지 경로로 바꾼다
+document.getElementById("dest").addEventListener("change", (e) => {
+  destination = e.target.value;
+  lastPathKey = "";                 // 직접 바꾼 것이므로 '경로가 바뀌었습니다' 알림은 생략
+  refreshRoute().then(() => { if (current) lookAtNext(current.route); });   // 사진도 새 방향으로 돌려 준다
+});
+
+document.getElementById("gyro").addEventListener("click", () => {
+  if (!viewer) return;
+  if (viewer.isOrientationActive()) viewer.stopOrientation();
+  else viewer.startOrientation();
+  setTimeout(updateGyroButton, 300);
+});
 
 // ---------- 화재 모드 버튼 ----------
 document.getElementById("fire-voice").addEventListener("click", () => setVoice(!voiceOn));

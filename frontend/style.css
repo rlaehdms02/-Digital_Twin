@@ -81,3 +81,9 @@ footer { font-size: 12px; color: #999; text-align: center; margin-top: 24px; }
 }
 .offline small { font-weight: 500; font-size: 12px; }
 .offline.hidden { display: none; }
+
+/* ---------- 길찾기 모드 ---------- */
+.dest { width: 100%; font-size: 17px; padding: 10px; border-radius: 10px; border: 1px solid #ccc; background: #fff; margin-bottom: 6px; }
+.dest:disabled { background: #eee; color: #999; }
+.gyro { width: 100%; margin-top: 8px; font-size: 15px; padding: 10px; background: #455a64; }
+.gyro.on { background: #1d6f42; }

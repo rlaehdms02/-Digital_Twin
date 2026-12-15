@@ -43,11 +43,11 @@ def edge_points(edge: dict, nodes: dict, start_id: str) -> list:
     return points if start_id == edge["from"] else points[::-1]
 
 
-def make_instructions(building: dict, path: list[str], edge_ids: list[str]) -> list[dict]:
+def make_instructions(building: dict, path: list[str], edge_ids: list[str], goal_word: str = "출구") -> list[dict]:
     """경로 → [{'action': 'left', 'distance_m': 24, 'text': '직진 24m 후 좌회전'}, ...]
     계단(kind == "stairs") 은 '계단으로 2F 내려가기' 같은 별도 안내로 만든다."""
     if len(path) < 2:
-        return [{"action": "arrive", "distance_m": 0, "text": "출구에 도착했습니다"}]
+        return [{"action": "arrive", "distance_m": 0, "text": f"{goal_word}에 도착했습니다"}]
 
     nodes, edges = building["nodes"], building["edges"]
 
@@ -94,7 +94,7 @@ def make_instructions(building: dict, path: list[str], edge_ids: list[str]) -> l
                         "text": f"계단에서 나와 {word}",
                     })
             if nxt is None:
-                steps.append({"action": "arrive", "distance_m": 0, "text": "출구 도착"})
+                steps.append({"action": "arrive", "distance_m": 0, "text": f"{goal_word} 도착"})
             continue
 
         distance += seg["len"]
@@ -102,7 +102,7 @@ def make_instructions(building: dict, path: list[str], edge_ids: list[str]) -> l
             steps.append({
                 "action": "arrive",
                 "distance_m": round(distance),
-                "text": f"직진 {round(distance)}m 후 출구 도착",
+                "text": f"직진 {round(distance)}m 후 {goal_word} 도착",
             })
             break
         if nxt["stairs"]:
@@ -123,13 +123,18 @@ def make_instructions(building: dict, path: list[str], edge_ids: list[str]) -> l
 
 
 # ---------- 경로 계산 ----------
-def find_route(building: dict, start: str, blocked: set[str] | None = None) -> dict:
-    """start 에서 가장 가까운 출구까지 경로와 안내 문장을 찾는다."""
+def find_route(building: dict, start: str, blocked: set[str] | None = None, to: str | None = None) -> dict:
+    """start 에서 가장 가까운 출구까지(또는 to 가 있으면 그 목적지까지) 경로와 안내 문장을 찾는다."""
     g = build_graph(building, blocked)
-    exits = [n["id"] for n in building["nodes"].values() if n["type"] == "exit"]
+    if to:
+        targets = [to]                     # 길찾기 모드: 사용자가 고른 목적지
+        goal_word = "목적지"
+    else:
+        targets = [n["id"] for n in building["nodes"].values() if n["type"] == "exit"]
+        goal_word = "출구"
 
     best = None
-    for exit_id in exits:
+    for exit_id in targets:
         try:
             length, path = nx.single_source_dijkstra(g, start, exit_id, weight="weight")
         except nx.NetworkXNoPath:
@@ -141,6 +146,7 @@ def find_route(building: dict, start: str, blocked: set[str] | None = None) -> d
         return {
             "reachable": False,
             "start": start,
+            "goal": to,
             "path": [],
             "distance_m": None,
             "instructions": [],
@@ -158,9 +164,10 @@ def find_route(building: dict, start: str, blocked: set[str] | None = None) -> d
         "reachable": True,
         "start": start,
         "exit": best["path"][-1],
+        "goal": to,
         "path": best["path"],
         "edges": edge_ids,
         "distance_m": best["distance_m"],
         "start_bearing_deg": start_bearing,
-        "instructions": make_instructions(building, best["path"], edge_ids),
+        "instructions": make_instructions(building, best["path"], edge_ids, goal_word),
     }

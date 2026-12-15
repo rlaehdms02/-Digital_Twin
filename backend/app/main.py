@@ -97,9 +97,12 @@ def list_edges():
 
 
 @app.get("/route/{node_id}")
-def get_route(node_id: str):
+def get_route(node_id: str, to: str | None = None):
+    """출구까지 경로. ?to=P5 를 붙이면 길찾기 모드(그 목적지까지)."""
     check_node(node_id)
-    return find_route(building, node_id, state.blocked_edges)
+    if to:
+        check_node(to)
+    return find_route(building, node_id, state.blocked_edges, to)
 
 
 @app.post("/scan")

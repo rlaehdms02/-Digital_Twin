@@ -188,3 +188,21 @@ def test_start_bearing_detour_goes_south():
     # P2 근처 화재 → P1 에서 남쪽(180도) P5 방향으로 출발
     client.post("/event/fire", json={"node_id": "P2", "block_edges": ["E_P2_P3"]})
     assert client.get("/route/P1").json()["start_bearing_deg"] == 180
+
+
+# ---------- 길찾기 모드 (목적지 지정) ----------
+def test_route_to_destination():
+    route = client.get("/route/P1?to=P5").json()
+    assert route["path"] == ["P1", "P5"]
+    assert route["goal"] == "P5"
+    assert texts(route) == ["직진 8m 후 좌회전", "직진 12m 후 목적지 도착"]
+
+
+def test_route_to_unknown_destination_is_404():
+    assert client.get("/route/P1?to=NOPE").status_code == 404
+
+
+def test_route_without_destination_still_goes_to_exit():
+    route = client.get("/route/P1").json()
+    assert route["path"][-1] == "Exit_A"
+    assert route["goal"] is None
