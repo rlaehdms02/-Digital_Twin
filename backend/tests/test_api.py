@@ -168,3 +168,11 @@ def test_panorama_image_is_served():
 
 def test_exit_has_no_panorama():
     assert client.get("/panorama/Exit_A").status_code == 404
+
+
+# ---------- 꺾인 통로 좌표 ----------
+def test_building_edges_have_flat_polyline():
+    edges = {e["id"]: e for e in client.get("/building").json()["edges"]}
+    assert edges["E_P1_P2"]["polyline_flat"] == [2.0, 10.0, 14.0, 10.0]
+    # P1 → (2, 2) 꺾임 → P5
+    assert edges["E_P1_P5"]["polyline_flat"] == [2.0, 10.0, 2.0, 2.0, 14.0, 2.0]

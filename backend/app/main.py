@@ -156,6 +156,14 @@ async def websocket_endpoint(ws: WebSocket, node_id: str):
 
 
 # ---------- 건물 전체 데이터 ----------
+def with_polyline(edge: dict) -> dict:
+    """통로의 꺾이는 점까지 포함한 좌표를 [x1, y1, x2, y2, ...] 한 줄로 펼쳐서 붙인다.
+    (Unity JsonUtility 는 [[x, y], ...] 같은 2중 배열을 못 읽기 때문)"""
+    nodes = building["nodes"]
+    points = [nodes[edge["from"]]["pos_m"], *edge.get("waypoints_m", []), nodes[edge["to"]]["pos_m"]]
+    return {**edge, "polyline_flat": [v for p in points for v in p]}
+
+
 @app.get("/building")
 def get_building():
     """뷰어·Unity 가 처음 켜질 때 한 번 받아 가는 건물 전체 데이터"""
@@ -167,7 +175,7 @@ def get_building():
         "building_id": "bldg01",
         "floor_id": "2F",
         "nodes": list(building["nodes"].values()),
-        "edges": list(building["edges"].values()),
+        "edges": [with_polyline(e) for e in building["edges"].values()],
         "exits": [n["id"] for n in building["nodes"].values() if n["type"] == "exit"],
         "qr_codes": qr_codes,
     }
