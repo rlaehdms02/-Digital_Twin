@@ -75,6 +75,46 @@ public class StateData
     public bool emergency;
 }
 
+// ---------- 관리자·구조대 요약 (GET /summary) ----------
+
+[Serializable]
+public class FireSummary
+{
+    public string node_id;
+    public string name;
+    public string time;
+}
+
+[Serializable]
+public class NodeSummary
+{
+    public string id;
+    public string name;
+    public string floor;
+    public bool reachable;    // 출구로 갈 수 있는지
+    public string exit;
+    public float distance_m;
+}
+
+[Serializable]
+public class ExitSummary
+{
+    public string id;
+    public string name;
+    public string[] reachable_from;   // 이 출구로 대피할 수 있는 위치들
+}
+
+[Serializable]
+public class SummaryData
+{
+    public bool emergency;
+    public FireSummary[] fires;
+    public string[] blocked_edges;
+    public NodeSummary[] nodes;
+    public string[] trapped;          // 출구로 갈 수 없는 위치 (구조 우선)
+    public ExitSummary[] exits;
+}
+
 [Serializable]
 public class RouteMessage
 {

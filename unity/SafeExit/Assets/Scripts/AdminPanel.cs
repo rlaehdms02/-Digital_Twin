@@ -9,6 +9,8 @@ using UnityEngine.Networking;
 public class AdminPanel : MonoBehaviour
 {
     public string serverUrl = "http://localhost:8000";
+    [Tooltip("서버의 SAFEEXIT_ADMIN_TOKEN 과 같은 값 (서버에서 안 쓰면 비워 둠)")]
+    public string adminToken = "";
     public LiveClient live;
     public BuildingView building;
 
@@ -147,11 +149,12 @@ public class AdminPanel : MonoBehaviour
             req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json));
             req.downloadHandler = new DownloadHandlerBuffer();
             req.SetRequestHeader("Content-Type", "application/json");
+            if (!string.IsNullOrEmpty(adminToken)) req.SetRequestHeader("X-Admin-Token", adminToken);
             yield return req.SendWebRequest();
 
-            lastResult = req.result == UnityWebRequest.Result.Success
-                ? $"전송 완료: {path}"
-                : $"전송 실패: {req.error}";
+            if (req.result == UnityWebRequest.Result.Success) lastResult = $"전송 완료: {path}";
+            else if (req.responseCode == 401) lastResult = "전송 실패: 관리자 토큰이 틀렸습니다 (Inspector 의 Admin Token 확인)";
+            else lastResult = $"전송 실패: {req.error}";
         }
     }
 }

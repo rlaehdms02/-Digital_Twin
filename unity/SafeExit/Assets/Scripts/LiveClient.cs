@@ -20,6 +20,7 @@ public class LiveClient : MonoBehaviour
     public BuildingView building;
 
     public RouteMessage Latest { get; private set; }   // 관리자 패널에서 표시용
+    public int Version { get; private set; }           // 새 메시지를 받을 때마다 1씩 증가 (다른 스크립트가 변화 감지용)
     public bool Connected { get; private set; }
 
     readonly ConcurrentQueue<string> inbox = new ConcurrentQueue<string>();
@@ -60,6 +61,7 @@ public class LiveClient : MonoBehaviour
             RouteMessage msg = JsonUtility.FromJson<RouteMessage>(json);
             if (msg == null || msg.type != "route_update") continue;
             Latest = msg;
+            Version++;
             needsApply = true;
         }
 
