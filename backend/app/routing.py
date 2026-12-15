@@ -147,6 +147,13 @@ def find_route(building: dict, start: str, blocked: set[str] | None = None) -> d
         }
 
     edge_ids = [g.edges[a, b]["edge_id"] for a, b in zip(best["path"], best["path"][1:])]
+
+    # 출발할 때 처음 걸어야 하는 방향 (0 = 도면 북쪽). 휴대폰이 '어느 쪽으로 돌지' 계산할 때 쓴다
+    start_bearing = None
+    if edge_ids:
+        pts = edge_points(building["edges"][edge_ids[0]], building["nodes"], best["path"][0])
+        start_bearing = round(bearing(pts[0], pts[1]))
+
     return {
         "reachable": True,
         "start": start,
@@ -154,5 +161,6 @@ def find_route(building: dict, start: str, blocked: set[str] | None = None) -> d
         "path": best["path"],
         "edges": edge_ids,
         "distance_m": best["distance_m"],
+        "start_bearing_deg": start_bearing,
         "instructions": make_instructions(building, best["path"], edge_ids),
     }

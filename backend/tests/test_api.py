@@ -176,3 +176,15 @@ def test_building_edges_have_flat_polyline():
     assert edges["E_P1_P2"]["polyline_flat"] == [2.0, 10.0, 14.0, 10.0]
     # P1 → (2, 2) 꺾임 → P5
     assert edges["E_P1_P5"]["polyline_flat"] == [2.0, 10.0, 2.0, 2.0, 14.0, 2.0]
+
+
+# ---------- 출발 방향 ----------
+def test_start_bearing_normal_route_goes_east():
+    # P1 → P2 는 도면 오른쪽(동쪽, 90도)
+    assert client.get("/route/P1").json()["start_bearing_deg"] == 90
+
+
+def test_start_bearing_detour_goes_south():
+    # P2 근처 화재 → P1 에서 남쪽(180도) P5 방향으로 출발
+    client.post("/event/fire", json={"node_id": "P2", "block_edges": ["E_P2_P3"]})
+    assert client.get("/route/P1").json()["start_bearing_deg"] == 180

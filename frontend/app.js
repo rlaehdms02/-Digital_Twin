@@ -15,6 +15,10 @@ let pano = null;          // 현재 위치의 파노라마 정보
 let hotspotIds = [];      // 지금 화면에 올라가 있는 핫스팟 id
 let headingDeg = 0;       // QR 앞에 선 사람이 바라보는 방향
 let latest = null;        // 가장 최근에 받은 { route, state } (사진 로딩이 끝난 뒤 화살표 그릴 때 사용)
+let current = null;       // 화면에 그리고 있는 { route, state } (화재 모드 버튼용)
+let fireViewClosed = false; // 화재 중 '주변 사진 보기'로 화재 화면을 잠깐 닫았는지
+let wakeLock = null;      // 화재 중 화면이 꺼지지 않게 잡아 두는 객체
+let wakeLockPending = false;
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -26,6 +30,12 @@ function render(route, state) {
 
   // 1-1) 360° 사진 위 화살표 갱신
   updateHotspots(route, state);
+
+  // 1-2) 화재 모드 화면 (경로가 바뀌면 사진을 보고 있었어도 화재 화면을 다시 띄운다)
+  current = { route, state };
+  const keyNow = route.reachable ? route.path.join(",") : "unreachable";
+  if (lastPathKey !== "" && keyNow !== lastPathKey) fireViewClosed = false;
+  renderFire(route, state);
 
   // 2) 출구까지 갈 수 없을 때
   if (!route.reachable) {
@@ -63,11 +73,12 @@ function render(route, state) {
   const newFire = state.emergency && !wasEmergency && lastPathKey !== "";
   lastPathKey = key;
   wasEmergency = state.emergency;
+  const say = state.emergency ? document.getElementById("fire-text").textContent : first.text;
   if (changed) {
-    announce(`경로가 바뀌었습니다. ${first.text}`, true);
+    announce(`경로가 바뀌었습니다. ${say}`, true);
     lookAtNext(route);
   } else if (newFire) {
-    announce(`화재가 발생했습니다. 현재 경로는 안전합니다. ${first.text}`, true);
+    announce(`화재가 발생했습니다. 현재 경로는 안전합니다. ${say}`, true);
   }
 }
 
@@ -80,6 +91,94 @@ function announce(text, urgent) {
     u.lang = "ko-KR";
     speechSynthesis.speak(u);
   }
+}
+
+// ---------- 화재 모드 화면 ----------
+// 연기 속에서는 화면을 오래 볼 수 없으므로: 큰 화살표 + 한 줄 안내 + 남은 거리만 보여 준다
+function renderFire(route, state) {
+  const fire = document.getElementById("fire");
+  const back = document.getElementById("back-fire");
+
+  if (!state.emergency) {           // 평상시로 돌아오면 화재 화면을 닫는다
+    fire.classList.add("hidden");
+    back.classList.add("hidden");
+    fireViewClosed = false;
+    releaseScreen();
+    return;
+  }
+
+  keepScreenOn();
+  fire.classList.toggle("hidden", fireViewClosed);
+  back.classList.toggle("hidden", !fireViewClosed);
+
+  const arrow = document.getElementById("fire-arrow");
+  const text = document.getElementById("fire-text");
+  const dist = document.getElementById("fire-dist");
+  const next = document.getElementById("fire-next");
+
+  if (!route.reachable) {
+    fire.classList.add("trapped");
+    arrow.textContent = "⛔";
+    text.textContent = "출구로 갈 수 없습니다";
+    dist.textContent = "그 자리에서 119에 연락하고 구조를 기다리세요";
+    next.textContent = "";
+    return;
+  }
+
+  fire.classList.remove("trapped");
+  const [first, second] = route.instructions;
+  const turn = startTurn(route);
+  if (turn) {
+    // 큰 화살표 = 지금 당장 할 행동 (QR 앞에서 어느 쪽으로 돌아서 출발할지)
+    arrow.textContent = turn.icon;
+    text.textContent = turn.text ? `${turn.text} ${first.text}` : first.text;
+  } else {
+    arrow.textContent = ARROWS[first.action] || "↑";
+    text.textContent = first.text;
+  }
+  dist.textContent = `출구까지 ${Math.round(route.distance_m)}m`;
+  next.textContent = second ? `그다음: ${second.text}` : "";
+}
+
+// QR 앞에 선 사람(바라보는 방향 = headingDeg)이 출발하려면 어느 쪽으로 돌아야 하는지
+function startTurn(route) {
+  if (route.start_bearing_deg == null) return null;          // 이미 출구
+  const a = ((route.start_bearing_deg - headingDeg + 540) % 360) - 180;  // -180 ~ 180
+  if (Math.abs(a) <= 30) return { icon: "↑", text: "" };
+  if (Math.abs(a) >= 150) return { icon: "↓", text: "뒤로 돌아서" };
+  return a < 0 ? { icon: "←", text: "왼쪽으로 돌아서" } : { icon: "→", text: "오른쪽으로 돌아서" };
+}
+
+// ---------- 음성 켜기/끄기 (평상시 버튼과 화재 화면 버튼이 함께 바뀜) ----------
+function setVoice(on) {
+  voiceOn = on;
+  document.getElementById("voice").textContent =
+    on ? "🔊 음성 안내 켜짐 (누르면 끄기)" : "🔇 음성 안내 꺼짐 (누르면 켜기)";
+  document.getElementById("fire-voice").textContent = on ? "🔊 음성 켜짐" : "🔇 음성 켜기";
+  if (on) {
+    const inFire = current && current.state.emergency;
+    announce(document.getElementById(inFire ? "fire-text" : "next-text").textContent, false);
+  } else if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();   // 읽고 있던 문장도 바로 멈춤
+  }
+}
+
+// ---------- 화재 중 화면 꺼짐 방지 (https 에서만 동작) ----------
+async function keepScreenOn() {
+  if (wakeLock || wakeLockPending || !("wakeLock" in navigator)) return;
+  wakeLockPending = true;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } catch (err) {
+    console.warn("화면 켜짐 유지 실패:", err);
+  } finally {
+    wakeLockPending = false;
+  }
+}
+
+function releaseScreen() {
+  if (wakeLock) { wakeLock.release(); wakeLock = null; }
 }
 
 // ---------- QR 스캔 (지금은 버튼으로 대신) ----------
@@ -138,7 +237,7 @@ async function loadPanorama(id) {
     yaw: normYaw(pano.yaw_of_north_deg + headingDeg),
     pitch: -5,
     hfov: 100,
-      hotSpots: [],                   // 화살표는 updateHotspots()에서 넣는다
+    hotSpots: [],                   // 화살표는 updateHotspots()에서 넣는다
     orientationOnByDefault: false,  // 자이로는 아래 load 이벤트에서 지원될 때만 켠다
   });
   // 사진 로딩이 끝나야 화살표를 올릴 수 있다
@@ -221,17 +320,51 @@ document.querySelectorAll("[data-token]").forEach((btn) =>
   btn.addEventListener("click", () => scan(btn.dataset.token))
 );
 
-document.getElementById("voice").addEventListener("click", (e) => {
-  voiceOn = !voiceOn;   // 누를 때마다 켜짐 ↔ 꺼짐
-  if (voiceOn) {
-    e.target.textContent = "🔊 음성 안내 켜짐 (누르면 끄기)";
-    announce(document.getElementById("next-text").textContent, false);
-  } else {
-    e.target.textContent = "🔇 음성 안내 꺼짐 (누르면 켜기)";
-    speechSynthesis.cancel();   // 읽고 있던 문장도 바로 멈춤
-  }
+document.getElementById("voice").addEventListener("click", () => setVoice(!voiceOn));
+
+// ---------- 화재 모드 버튼 ----------
+document.getElementById("fire-voice").addEventListener("click", () => setVoice(!voiceOn));
+document.getElementById("fire-repeat").addEventListener("click", () =>
+  announce(document.getElementById("fire-text").textContent, false)
+);
+document.getElementById("fire-pano").addEventListener("click", () => {
+  fireViewClosed = true;            // 화재 화면을 잠깐 닫고 사진·전체 안내를 보여 준다
+  if (current) renderFire(current.route, current.state);
+});
+document.getElementById("back-fire").addEventListener("click", () => {
+  fireViewClosed = false;
+  if (current) renderFire(current.route, current.state);
+});
+
+// 화면이 다시 보일 때 화재 중이면 화면 켜짐 유지를 다시 요청 (탭을 바꾸면 자동 해제되기 때문)
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && current && current.state.emergency) keepScreenOn();
 });
 
 // QR 주소로 들어온 경우: /app/?t=k7Qp2a
 const tokenFromUrl = new URLSearchParams(location.search).get("t");
 if (tokenFromUrl) scan(tokenFromUrl);
+// ---------- 데모 모드 ----------
+// 119 버튼 동작 (주소 끝에 붙이는 값으로 고른다)
+//   (아무것도 없음)      → 데모: 전화 앱을 열지 않고 안내 문구만 보여 줌 (기본값, QR 로 들어온 경우)
+//   &tel=01012345678    → 데모: 그 번호로 전화 앱을 연다 (시연 영상용, 번호는 코드·QR 에 남지 않음)
+//   &live=1             → 실제 운영: 진짜 119 전화 화면을 연다
+const params = new URLSearchParams(location.search);
+const demoTel = (params.get("tel") || "").replace(/[^0-9+]/g, "");   // 숫자와 + 만 남긴다
+const LIVE = params.has("live") && !demoTel;
+const call = document.getElementById("call-119");
+
+if (demoTel.length >= 3) {
+  call.href = `tel:${demoTel}`;
+  call.textContent = "📞 119 전화 (데모 번호)";
+  document.querySelector("h1").insertAdjacentHTML("beforeend", '<span class="demo-badge">데모</span>');
+} else if (!LIVE) {
+  call.textContent = "📞 119 전화 (데모)";
+  call.addEventListener("click", (e) => {
+    e.preventDefault();                       // 전화 앱을 열지 않는다
+    const toast = document.getElementById("demo-toast");
+    toast.classList.remove("hidden");
+    setTimeout(() => toast.classList.add("hidden"), 3000);
+  });
+  document.querySelector("h1").insertAdjacentHTML("beforeend", '<span class="demo-badge">데모</span>');
+}

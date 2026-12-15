@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
@@ -57,9 +57,30 @@
     <button id="voice" class="wide">🔊 음성 안내 켜기</button>
   </section>
 
+  <!-- 화재 모드: 화재가 나면 화면 전체를 덮는 단순한 안내 (파노라마는 숨김) -->
+  <section id="fire" class="fire hidden">
+    <div class="fire-top">🔥 화재 발생 · 지금 대피하세요</div>
+    <div id="fire-arrow" class="fire-arrow">↑</div>
+    <div id="fire-text" class="fire-text">-</div>
+    <div id="fire-dist" class="fire-dist">-</div>
+    <div id="fire-next" class="fire-next"></div>
+    <div class="fire-buttons">
+      <button id="fire-voice">🔇 음성 켜기</button>
+      <button id="fire-repeat">🔁 다시 듣기</button>
+    </div>
+    <div class="fire-buttons">
+      <button id="fire-pano">📷 주변 사진 보기</button>
+      <a id="call-119" class="call" href="tel:119">📞 119 전화</a>
+    </div>
+    <div id="demo-toast" class="demo-toast hidden">데모 모드: 실제 서비스에서는 여기서 119 전화 화면이 열립니다</div>
+  </section>
+
+  <!-- 화재 중 '주변 사진 보기'를 눌렀을 때 화재 안내로 돌아가는 버튼 -->
+  <button id="back-fire" class="back-fire hidden">🔥 화재 안내로 돌아가기</button>
+
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
