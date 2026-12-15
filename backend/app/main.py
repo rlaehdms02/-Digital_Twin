@@ -1,6 +1,7 @@
+import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -15,6 +16,17 @@ app = FastAPI(title="SafeExit API", version="0.1.0")
 building = load_building()
 state = EmergencyState()
 manager = ConnectionManager()
+
+
+# 관리자 토큰: 환경 변수 SAFEEXIT_ADMIN_TOKEN 에 넣어 두면 /event/* 에 필요해진다.
+# 비워 두면(개발·테스트) 검사하지 않는다.
+ADMIN_TOKEN = os.environ.get("SAFEEXIT_ADMIN_TOKEN", "")
+
+
+def require_admin(x_admin_token: str | None = Header(default=None)):
+    """요청 헤더 X-Admin-Token 이 맞는지 확인한다."""
+    if ADMIN_TOKEN and x_admin_token != ADMIN_TOKEN:
+        raise HTTPException(status_code=401, detail="관리자 토큰이 필요합니다")
 
 
 # ---------- 요청 바디 모양 정의 ----------
@@ -110,8 +122,8 @@ def get_state():
     return state.to_dict()
 
 
-# ---------- 관리자 이벤트 (바뀌면 모두에게 알림) ----------
-@app.post("/event/block")
+# ---------- 관리자 이벤트 (바뀌면 모두에게 알림, 관리자 토큰 필요) ----------
+@app.post("/event/block", dependencies=[Depends(require_admin)])
 async def block_edge(req: BlockRequest):
     check_edge(req.edge_id)
     state.block(req.edge_id)
@@ -119,7 +131,7 @@ async def block_edge(req: BlockRequest):
     return state.to_dict()
 
 
-@app.post("/event/unblock")
+@app.post("/event/unblock", dependencies=[Depends(require_admin)])
 async def unblock_edge(req: BlockRequest):
     check_edge(req.edge_id)
     state.unblock(req.edge_id)
@@ -127,7 +139,7 @@ async def unblock_edge(req: BlockRequest):
     return state.to_dict()
 
 
-@app.post("/event/fire")
+@app.post("/event/fire", dependencies=[Depends(require_admin)])
 async def report_fire(req: FireRequest):
     check_node(req.node_id)
     for edge_id in req.block_edges:
@@ -137,7 +149,7 @@ async def report_fire(req: FireRequest):
     return state.to_dict()
 
 
-@app.post("/event/reset")
+@app.post("/event/reset", dependencies=[Depends(require_admin)])
 async def reset():
     state.reset()
     await notify_all()
