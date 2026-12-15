@@ -67,6 +67,44 @@ async def notify_all():
     await manager.broadcast(route_message)
 
 
+def make_summary() -> dict:
+    """관리자·구조대용 한눈에 보기: 화재 위치, 막힌 통로, 출구별 대피 가능 위치, 고립 위치"""
+    nodes, trapped = [], []
+    exits = {n["id"]: [] for n in building["nodes"].values() if n["type"] == "exit"}
+
+    for n in building["nodes"].values():
+        if n["type"] == "exit":
+            continue
+        r = find_route(building, n["id"], state.blocked_edges)
+        nodes.append({
+            "id": n["id"],
+            "name": n["name"],
+            "floor": n.get("floor", "2F"),
+            "reachable": r["reachable"],
+            "exit": r.get("exit"),
+            "distance_m": r["distance_m"],
+        })
+        if r["reachable"]:
+            exits[r["exit"]].append(n["id"])
+        else:
+            trapped.append(n["id"])   # 출구로 갈 수 없음 → 구조 우선
+
+    return {
+        "emergency": state.to_dict()["emergency"],
+        "fires": [
+            {"node_id": f["node_id"], "name": building["nodes"][f["node_id"]]["name"], "time": f["time"]}
+            for f in state.fires
+        ],
+        "blocked_edges": sorted(state.blocked_edges),
+        "nodes": nodes,
+        "trapped": trapped,
+        "exits": [
+            {"id": e, "name": building["nodes"][e]["name"], "reachable_from": sorted(src)}
+            for e, src in exits.items()
+        ],
+    }
+
+
 # ---------- 조회 ----------
 @app.get("/")
 def health():
@@ -123,6 +161,12 @@ def scan_qr(req: ScanRequest):
 @app.get("/state")
 def get_state():
     return state.to_dict()
+
+
+@app.get("/summary")
+def get_summary():
+    """관리자·구조대용 요약 (화재 위치, 막힌 통로, 출구 상태, 고립 위치)"""
+    return make_summary()
 
 
 # ---------- 관리자 이벤트 (바뀌면 모두에게 알림, 관리자 토큰 필요) ----------
