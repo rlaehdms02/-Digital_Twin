@@ -13,3 +13,4 @@ unity/SafeExit/*.sln
 unity/SafeExit/*.slnx
 
 unity/SafeExit/UserSettings/
+tools/out/
