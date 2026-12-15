@@ -44,35 +44,70 @@ def edge_points(edge: dict, nodes: dict, start_id: str) -> list:
 
 
 def make_instructions(building: dict, path: list[str], edge_ids: list[str]) -> list[dict]:
-    """경로 → [{'action': 'left', 'distance_m': 24, 'text': '직진 24m 후 좌회전'}, ...]"""
+    """경로 → [{'action': 'left', 'distance_m': 24, 'text': '직진 24m 후 좌회전'}, ...]
+    계단(kind == "stairs") 은 '계단으로 2F 내려가기' 같은 별도 안내로 만든다."""
     if len(path) < 2:
         return [{"action": "arrive", "distance_m": 0, "text": "출구에 도착했습니다"}]
 
     nodes, edges = building["nodes"], building["edges"]
 
-    # 1) 경로 전체를 하나의 점 목록으로 이어 붙인다
-    points = [nodes[path[0]]["pos_m"]]
+    # 1) 점과 점 사이 구간마다 (방향, 길이, 계단 정보)
+    segments = []
     for node_id, edge_id in zip(path, edge_ids):
-        points += edge_points(edges[edge_id], nodes, node_id)[1:]
+        edge = edges[edge_id]
+        pts = edge_points(edge, nodes, node_id)
+        to_id = edge["to"] if node_id == edge["from"] else edge["from"]
+        for a, b in zip(pts, pts[1:]):
+            seg = {"dir": bearing(a, b), "len": math.dist(a, b), "stairs": None}
+            if edge.get("kind") == "stairs":
+                up = nodes[to_id]["level"] > nodes[node_id]["level"]
+                seg["stairs"] = {"up": up, "floor": nodes[to_id]["floor"]}
+            segments.append(seg)
 
-    # 2) 점과 점 사이 구간마다 (방향, 길이)
-    segments = [
-        (bearing(points[i], points[i + 1]), math.dist(points[i], points[i + 1]))
-        for i in range(len(points) - 1)
-    ]
-
-    # 3) 직진 구간은 거리를 합치고, 꺾이는 곳에서 문장을 만든다
+    # 2) 직진 구간은 거리를 합치고, 꺾이는 곳·계단에서 문장을 만든다
     steps, distance = [], 0.0
-    for i, (direction, length) in enumerate(segments):
-        distance += length
-        if i == len(segments) - 1:
+    last = len(segments) - 1
+    for i, seg in enumerate(segments):
+        nxt = segments[i + 1] if i < last else None
+
+        # 계단 구간
+        if seg["stairs"]:
+            if i > 0 and segments[i - 1]["stairs"]:
+                continue  # 계단이 여러 조각이면 첫 조각에서만 안내
+            st = seg["stairs"]
+            move = "올라가기" if st["up"] else "내려가기"
+            head = f"직진 {round(distance)}m 후 " if round(distance) > 0 else ""
+            steps.append({
+                "action": "stairs_up" if st["up"] else "stairs_down",
+                "distance_m": round(distance),
+                "text": f"{head}계단으로 {st['floor']} {move}",
+            })
+            distance = 0.0
+            # 계단에서 나와서 바로 꺾어야 하면 한 번 더 알려 준다
+            if nxt and not nxt["stairs"]:
+                angle = turn_angle(seg["dir"], nxt["dir"])
+                if abs(angle) > STRAIGHT_TOLERANCE_DEG:
+                    word = "좌회전" if angle < 0 else "우회전"
+                    steps.append({
+                        "action": "left" if angle < 0 else "right",
+                        "distance_m": 0,
+                        "text": f"계단에서 나와 {word}",
+                    })
+            if nxt is None:
+                steps.append({"action": "arrive", "distance_m": 0, "text": "출구 도착"})
+            continue
+
+        distance += seg["len"]
+        if nxt is None:
             steps.append({
                 "action": "arrive",
                 "distance_m": round(distance),
                 "text": f"직진 {round(distance)}m 후 출구 도착",
             })
             break
-        angle = turn_angle(direction, segments[i + 1][0])
+        if nxt["stairs"]:
+            continue  # 다음 구간이 계단이면 계단 안내에 거리를 넘긴다
+        angle = turn_angle(seg["dir"], nxt["dir"])
         if abs(angle) <= STRAIGHT_TOLERANCE_DEG:
             continue
         action = "left" if angle < 0 else "right"

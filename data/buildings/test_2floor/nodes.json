@@ -1,0 +1,11 @@
+[
+  {"id": "P1", "name": "서측 복도 끝 (엘리베이터 앞)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [2.0, 10.0]},
+  {"id": "P2", "name": "중앙 복도 (201호 앞)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [14.0, 10.0]},
+  {"id": "P3", "name": "동측 교차로", "type": "junction", "floor": "2F", "level": 0, "pos_m": [26.0, 10.0]},
+  {"id": "P4", "name": "출구 전 복도", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [26.0, 18.0]},
+  {"id": "P5", "name": "남측 우회 복도 (화장실 앞)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [14.0, 2.0]},
+  {"id": "Exit_A", "name": "동측 비상계단 출구", "type": "exit", "floor": "2F", "level": 0, "pos_m": [30.0, 18.0]},
+  {"id": "Q1", "name": "3F 서측 계단 앞", "type": "corridor", "floor": "3F", "level": 1, "pos_m": [6.0, 10.0]},
+  {"id": "Q2", "name": "3F 중앙 복도 (301호 앞)", "type": "corridor", "floor": "3F", "level": 1, "pos_m": [14.0, 10.0]},
+  {"id": "Q3", "name": "3F 동측 계단 앞", "type": "corridor", "floor": "3F", "level": 1, "pos_m": [22.0, 10.0]}
+]

@@ -1,0 +1,12 @@
+[
+  {"id": "E_P1_P2", "from": "P1", "to": "P2", "length_m": 12.0, "waypoints_m": [], "width_m": 2.4, "kind": "corridor"},
+  {"id": "E_P2_P3", "from": "P2", "to": "P3", "length_m": 12.0, "waypoints_m": [], "width_m": 2.4, "kind": "corridor"},
+  {"id": "E_P1_P5", "from": "P1", "to": "P5", "length_m": 20.0, "waypoints_m": [[2.0, 2.0]], "width_m": 1.8, "kind": "corridor"},
+  {"id": "E_P5_P3", "from": "P5", "to": "P3", "length_m": 20.0, "waypoints_m": [[26.0, 2.0]], "width_m": 1.8, "kind": "corridor"},
+  {"id": "E_P3_P4", "from": "P3", "to": "P4", "length_m": 8.0, "waypoints_m": [], "width_m": 2.0, "kind": "corridor"},
+  {"id": "E_P4_EXIT", "from": "P4", "to": "Exit_A", "length_m": 4.0, "waypoints_m": [], "width_m": 1.2, "kind": "door"},
+  {"id": "E_Q1_Q2", "from": "Q1", "to": "Q2", "length_m": 8.0, "waypoints_m": [], "width_m": 2.4, "kind": "corridor"},
+  {"id": "E_Q2_Q3", "from": "Q2", "to": "Q3", "length_m": 8.0, "waypoints_m": [], "width_m": 2.4, "kind": "corridor"},
+  {"id": "E_ST_W", "from": "Q1", "to": "P1", "length_m": 8.0, "waypoints_m": [], "width_m": 1.6, "kind": "stairs"},
+  {"id": "E_ST_E", "from": "Q3", "to": "P3", "length_m": 8.0, "waypoints_m": [], "width_m": 1.6, "kind": "stairs"}
+]

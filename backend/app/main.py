@@ -1,7 +1,10 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.data_loader import load_building
+from app.data_loader import DATA_DIR, load_building
 from app.routing import find_route
 from app.state import EmergencyState
 from app.ws import ConnectionManager
@@ -58,6 +61,7 @@ def health():
     return {
         "status": "ok",
         "message": "SafeExit 서버 OK",
+        "dataset": building["dataset"],
         "node_count": len(building["nodes"]),
         "edge_count": len(building["edges"]),
         "ws_clients": len(manager.clients),
@@ -171,9 +175,11 @@ def get_building():
         {k: v for k, v in qr.items() if k not in ("token", "url")}
         for qr in building["qr_by_token"].values()
     ]
+    floors = sorted({(n["level"], n["floor"]) for n in building["nodes"].values()})
     return {
-        "building_id": "bldg01",
-        "floor_id": "2F",
+        "building_id": building["dataset"].split("/")[0],
+        "floor_id": ",".join(f for _, f in floors),
+        "floors": [f for _, f in floors],
         "nodes": list(building["nodes"].values()),
         "edges": [with_polyline(e) for e in building["edges"].values()],
         "exits": [n["id"] for n in building["nodes"].values() if n["type"] == "exit"],
@@ -182,10 +188,6 @@ def get_building():
 
 
 # ---------- 모바일 뷰어 화면 ----------
-from pathlib import Path
-
-from fastapi.staticfiles import StaticFiles
-
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
 
@@ -193,11 +195,13 @@ app.mount("/app", StaticFiles(directory=FRONTEND_DIR, html=True), name="app")
 # ---------- 파노라마 ----------
 import json
 
-PANO_DIR = Path(__file__).resolve().parents[2] / "data" / "buildings" / "bldg01" / "2F"
-panoramas = {
-    p["node_id"]: p
-    for p in json.loads((PANO_DIR / "panoramas.json").read_text(encoding="utf-8"))
-}
+# 지금 쓰는 데이터 폴더의 panoramas.json (없으면 파노라마 없이 동작)
+PANO_DIR = DATA_DIR
+PANO_JSON = PANO_DIR / "panoramas.json"
+panoramas = (
+    {p["node_id"]: p for p in json.loads(PANO_JSON.read_text(encoding="utf-8"))}
+    if PANO_JSON.exists() else {}
+)
 
 
 @app.get("/panorama/{node_id}")
@@ -210,4 +214,5 @@ def get_panorama(node_id: str):
     return {**pano, "url": f"/pano/{Path(pano['file']).name}"}
 
 
-app.mount("/pano", StaticFiles(directory=PANO_DIR / "panoramas"), name="pano")
+if (PANO_DIR / "panoramas").is_dir():
+    app.mount("/pano", StaticFiles(directory=PANO_DIR / "panoramas"), name="pano")

@@ -3,7 +3,7 @@
 const API = location.origin;
 const WS_BASE = API.replace(/^http/, "ws");
 
-const ARROWS = { left: "←", right: "→", arrive: "⛳", straight: "↑" };
+const ARROWS = { left: "←", right: "→", arrive: "⛳", straight: "↑", stairs_down: "⬇", stairs_up: "⬆" };
 
 let socket = null;      // WebSocket 연결
 let nodeId = null;      // 현재 위치 (예: "P1")
