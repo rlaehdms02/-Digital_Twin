@@ -19,6 +19,9 @@ let current = null;       // 화면에 그리고 있는 { route, state } (화재
 let fireViewClosed = false; // 화재 중 '주변 사진 보기'로 화재 화면을 잠깐 닫았는지
 let wakeLock = null;      // 화재 중 화면이 꺼지지 않게 잡아 두는 객체
 let wakeLockPending = false;
+let lastUpdateAt = null;  // 서버에서 마지막으로 안내를 받은 시각 (ms)
+let retry = 0;            // 재연결 시도 횟수 (간격을 1초, 2초, 4초… 로 늘림)
+let retryTimer = null;
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -183,16 +186,33 @@ function releaseScreen() {
 
 // ---------- QR 스캔 (지금은 버튼으로 대신) ----------
 async function scan(token) {
-  const res = await fetch(`${API}/scan`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
-  });
-  if (!res.ok) {
-    alert("등록되지 않은 QR 코드입니다");
-    return;
+  let data = null;
+  let fromCache = false;
+  try {
+    const res = await fetch(`${API}/scan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (res.status === 404) {
+      alert("등록되지 않은 QR 코드입니다");
+      return;
+    }
+    if (!res.ok) throw new Error(`서버 오류 ${res.status}`);
+    data = await res.json();
+    lastUpdateAt = Date.now();
+    save(`scan:${token}`, { ...data, at: lastUpdateAt });   // 다음에 오프라인이어도 쓸 수 있게 저장
+  } catch (err) {
+    // 서버에 연결할 수 없음 → 이 QR 을 예전에 찍었을 때 저장해 둔 정보로 안내
+    console.warn("서버 연결 실패, 저장된 정보 사용:", err);
+    data = load(`scan:${token}`);
+    if (!data) { showNoData(); return; }
+    fromCache = true;
+    const last = load(`last:${data.node.id}`);             // 더 최근에 받은 경로가 있으면 그것을 쓴다
+    if (last && last.at > data.at) { data.route = last.route; data.state = last.state; data.at = last.at; }
+    lastUpdateAt = data.at;
   }
-  const data = await res.json();
+
   nodeId = data.node.id;
   lastPathKey = "";
   wasEmergency = false;
@@ -209,7 +229,26 @@ async function scan(token) {
     document.querySelector(".pano-card").classList.add("hidden");
   }
   render(data.route, data.state);
+  if (fromCache) setOnline(false);
   connect();
+}
+
+// 처음 찍는 QR 인데 서버에도 연결되지 않을 때
+function showNoData() {
+  document.getElementById("picker").innerHTML =
+    "<p class=\"big\">⚠ 서버에 연결할 수 없습니다</p>" +
+    "<p>이 위치의 안내 정보를 불러오지 못했습니다.<br>" +
+    "<b>벽에 붙은 피난안내도와 초록색 비상구 표시등</b>을 따라 대피하세요.</p>" +
+    "<p class=\"hint\">인터넷이 연결되면 QR 을 다시 스캔하세요 · 비상시 119</p>";
+}
+
+// ---------- 폰에 저장 (localStorage) ----------
+function save(key, value) {
+  try { localStorage.setItem(`safeexit:${key}`, JSON.stringify(value)); } catch (e) { /* 저장 공간 없음 등은 무시 */ }
+}
+
+function load(key) {
+  try { return JSON.parse(localStorage.getItem(`safeexit:${key}`)); } catch (e) { return null; }
 }
 
 // ---------- 360° 파노라마 ----------
@@ -292,6 +331,7 @@ function lookAtNext(route) {
 
 // ---------- 실시간 연결 ----------
 function connect() {
+  clearTimeout(retryTimer);
   if (socket) {
     socket.onclose = null;   // 예전 연결이 닫힐 때 재연결하지 않도록
     socket.close();
@@ -301,21 +341,51 @@ function connect() {
   const badge = document.getElementById("conn");
 
   ws.onopen = () => {
+    retry = 0;
     badge.textContent = "실시간 연결됨";
     badge.className = "conn on";
+    setOnline(true);
   };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === "route_update") render(msg.route, msg.state);
+    if (msg.type !== "route_update") return;
+    lastUpdateAt = Date.now();
+    save(`last:${nodeId}`, { route: msg.route, state: msg.state, at: lastUpdateAt });
+    render(msg.route, msg.state);
+    setOnline(true);
   };
   ws.onclose = () => {
-    badge.textContent = "재연결 중…";
+    // 끊기면 1초, 2초, 4초, 8초, 15초(최대) 간격으로 다시 연결
+    const delay = Math.min(1000 * 2 ** retry, 15000);
+    retry++;
+    badge.textContent = `재연결 중… (${Math.round(delay / 1000)}초 후)`;
     badge.className = "conn off";
-    setTimeout(connect, 2000);   // 끊기면 2초 뒤 다시 연결
+    setOnline(false);
+    retryTimer = setTimeout(connect, delay);
   };
 }
 
+// ---------- 연결 끊김 배너 ----------
+function setOnline(on) {
+  const banner = document.getElementById("offline");
+  if (on) { banner.classList.add("hidden"); return; }
+  const t = lastUpdateAt
+    ? new Date(lastUpdateAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })
+    : "-";
+  document.getElementById("offline-time").textContent = t;
+  banner.classList.remove("hidden");
+}
+
+// 휴대폰 인터넷이 끊기거나 다시 연결될 때
+window.addEventListener("offline", () => setOnline(false));
+window.addEventListener("online", () => { if (nodeId) { retry = 0; connect(); } });
+
 // ---------- 시작 ----------
+// 오프라인 대비: 화면·사진·건물 데이터를 폰에 저장해 두는 서비스 워커 (https 에서만 동작)
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch((err) => console.warn("서비스 워커 등록 실패:", err));
+}
+
 document.querySelectorAll("[data-token]").forEach((btn) =>
   btn.addEventListener("click", () => scan(btn.dataset.token))
 );
@@ -344,6 +414,7 @@ document.addEventListener("visibilitychange", () => {
 // QR 주소로 들어온 경우: /app/?t=k7Qp2a
 const tokenFromUrl = new URLSearchParams(location.search).get("t");
 if (tokenFromUrl) scan(tokenFromUrl);
+
 // ---------- 데모 모드 ----------
 // 119 버튼 동작 (주소 끝에 붙이는 값으로 고른다)
 //   (아무것도 없음)      → 데모: 전화 앱을 열지 않고 안내 문구만 보여 줌 (기본값, QR 로 들어온 경우)

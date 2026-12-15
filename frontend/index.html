@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header>
     <h1>SafeExit</h1>
     <span id="conn" class="conn off">연결 안 됨</span>
   </header>
+
+  <!-- 연결 끊김 배너: 서버와 연결이 끊기면 맨 위에 고정 -->
+  <div id="offline" class="offline hidden">
+    ⚠ 서버 연결 끊김 · 마지막 갱신 <span id="offline-time">-</span><br>
+    <small>아래 안내는 마지막 정보입니다. 벽의 피난안내도도 함께 확인하세요</small>
+  </div>
 
   <!-- 화재 경고 배너: 평상시에는 숨김 -->
   <div id="alert" class="alert hidden">
@@ -81,6 +87,6 @@
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
