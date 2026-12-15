@@ -115,6 +115,39 @@ public class BuildingView : MonoBehaviour
         cam.transform.LookAt(bounds.center);
     }
 
+    // ---------- 실시간 상황 반영 ----------
+    public static readonly Color RouteColor = new Color(0.1f, 0.8f, 0.3f);
+    public static readonly Color BlockedColor = new Color(0.9f, 0.15f, 0.15f);
+    public static readonly Color FireColor = new Color(1f, 0.35f, 0.05f);
+
+    // 서버에서 받은 경로·상황으로 선과 노드 색을 바꾼다
+    public void ApplyState(RouteData route, StateData state)
+    {
+        if (Data == null) return;   // 아직 건물을 못 그렸으면 무시
+
+        var blocked = new HashSet<string>(state.blocked_edges ?? new string[0]);
+        var onRoute = new HashSet<string>(route.reachable && route.edges != null ? route.edges : new string[0]);
+        var fireNodes = new HashSet<string>();
+        if (state.fires != null) foreach (FireData f in state.fires) fireNodes.Add(f.node_id);
+
+        // 1) 통로: 차단 = 빨강, 대피 경로 = 초록, 나머지 = 회색
+        foreach (var pair in edgeLines)
+        {
+            LineRenderer lr = pair.Value;
+            if (blocked.Contains(pair.Key)) { lr.material.color = BlockedColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
+            else if (onRoute.Contains(pair.Key)) { lr.material.color = RouteColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
+            else { lr.material.color = EdgeColor; lr.startWidth = lr.endWidth = edgeWidth; }
+        }
+
+        // 2) 노드: 화재 지점 = 주황, 출구 = 초록, 나머지 = 파랑
+        foreach (NodeData node in Data.nodes)
+        {
+            Renderer r = nodeObjects[node.id].GetComponent<Renderer>();
+            if (fireNodes.Contains(node.id)) r.material.color = FireColor;
+            else r.material.color = node.type == "exit" ? ExitColor : NodeColor;
+        }
+    }
+
     public static Shader FindUnlitShader()
     {
         Shader s = Shader.Find("Universal Render Pipeline/Unlit");

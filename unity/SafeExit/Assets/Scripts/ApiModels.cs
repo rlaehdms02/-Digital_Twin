@@ -30,3 +30,49 @@ public class BuildingData
     public EdgeData[] edges;
     public string[] exits;
 }
+
+// ---------- WebSocket 으로 받는 실시간 메시지 ----------
+
+[Serializable]
+public class InstructionData
+{
+    public string action;   // "left", "right", "arrive"
+    public float distance_m;
+    public string text;     // "직진 24m 후 좌회전"
+}
+
+[Serializable]
+public class RouteData
+{
+    public bool reachable;
+    public string start;
+    public string exit;
+    public string[] path;    // ["P1","P2","P3","P4","Exit_A"]
+    public string[] edges;   // ["E_P1_P2", ...]
+    public float distance_m;
+    public InstructionData[] instructions;
+}
+
+[Serializable]
+public class FireData
+{
+    public string node_id;
+    public string[] block_edges;
+    public string time;
+}
+
+[Serializable]
+public class StateData
+{
+    public string[] blocked_edges;
+    public FireData[] fires;
+    public bool emergency;
+}
+
+[Serializable]
+public class RouteMessage
+{
+    public string type;      // "route_update"
+    public StateData state;
+    public RouteData route;
+}
