@@ -9,6 +9,8 @@ public class NodeData
     public string id;      // "P1"
     public string name;    // "서측 복도 끝 (엘리베이터 앞)"
     public string type;    // "corridor", "junction", "exit"
+    public string floor;   // "2F", "3F"
+    public int level;      // 0 = 2F, 1 = 3F ... (높이 계산용)
     public float[] pos_m;  // [x, y] 도면 좌표 (미터)
 }
 
@@ -18,7 +20,10 @@ public class EdgeData
     public string id;      // "E_P1_P2"
     public string from;    // "P1"
     public string to;      // "P2"
+    public string kind;    // "corridor", "door", "stairs"
     public float length_m;
+    public float width_m;          // 복도 폭 (미터)
+    public float[] polyline_flat;  // [x1, y1, x2, y2, ...] 꺾이는 점까지 포함한 통로 모양
 }
 
 [Serializable]
@@ -26,6 +31,7 @@ public class BuildingData
 {
     public string building_id;
     public string floor_id;
+    public string[] floors;  // ["2F", "3F"]
     public NodeData[] nodes;
     public EdgeData[] edges;
     public string[] exits;
@@ -36,7 +42,7 @@ public class BuildingData
 [Serializable]
 public class InstructionData
 {
-    public string action;   // "left", "right", "arrive"
+    public string action;   // "left", "right", "arrive", "stairs_down", "stairs_up"
     public float distance_m;
     public string text;     // "직진 24m 후 좌회전"
 }

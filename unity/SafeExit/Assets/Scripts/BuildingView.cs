@@ -16,6 +16,10 @@ public class BuildingView : MonoBehaviour
 
     public readonly Dictionary<string, GameObject> nodeObjects = new Dictionary<string, GameObject>();
     public readonly Dictionary<string, LineRenderer> edgeLines = new Dictionary<string, LineRenderer>();
+    public readonly Dictionary<string, Vector3[]> edgePoints = new Dictionary<string, Vector3[]>();
+
+    [Header("불·연기 효과 (비워 두면 자동으로 찾음)")]
+    public FireEffects effects;
     public BuildingData Data { get; private set; }
 
     public static readonly Color NodeColor = new Color(0.25f, 0.45f, 0.85f);
@@ -37,6 +41,8 @@ public class BuildingView : MonoBehaviour
             Data = JsonUtility.FromJson<BuildingData>(req.downloadHandler.text);
         }
 
+        if (effects == null) effects = FindAnyObjectByType<FireEffects>();
+
         foreach (NodeData node in Data.nodes) CreateNode(node);
         foreach (EdgeData edge in Data.edges) CreateEdge(edge);
         PlaceCamera();
@@ -44,11 +50,22 @@ public class BuildingView : MonoBehaviour
         Debug.Log($"[SafeExit] 건물 로드 완료: 노드 {Data.nodes.Length}개, 통로 {Data.edges.Length}개");
     }
 
+    // 한 층 높이 (미터). 3F 는 2F 보다 이만큼 위에 그린다.
+    public static float FloorHeight = 3.5f;
+
     // 도면 좌표 (x, y) [m] → Unity 좌표 (x, 높이, y)
     public static Vector3 ToWorld(float[] pos, float height = 0f)
     {
         return new Vector3(pos[0], height, pos[1]);
     }
+
+    // 노드 위치 → Unity 좌표 (층 높이까지 반영)
+    public static Vector3 ToWorld(NodeData node, float height = 0f)
+    {
+        return ToWorld(node.pos_m, node.level * FloorHeight + height);
+    }
+
+    public NodeData FindNode(string id) => System.Array.Find(Data.nodes, n => n.id == id);
 
     void CreateNode(NodeData node)
     {
@@ -56,31 +73,108 @@ public class BuildingView : MonoBehaviour
         GameObject go = GameObject.CreatePrimitive(isExit ? PrimitiveType.Cube : PrimitiveType.Sphere);
         go.name = node.id;
         go.transform.SetParent(transform);
-        go.transform.position = ToWorld(node.pos_m, nodeSize * 0.5f);
+        go.transform.position = ToWorld(node, nodeSize * 0.5f);
         go.transform.localScale = Vector3.one * nodeSize;
         go.GetComponent<Renderer>().material.color = isExit ? ExitColor : NodeColor;
 
         CreateLabel(go.transform, node.id);
         nodeObjects[node.id] = go;
+        RegisterLevels(go, node.level);
     }
 
     void CreateEdge(EdgeData edge)
     {
-        NodeData a = System.Array.Find(Data.nodes, n => n.id == edge.from);
-        NodeData b = System.Array.Find(Data.nodes, n => n.id == edge.to);
+        Vector3[] points = EdgeShape(edge);
 
         GameObject go = new GameObject(edge.id);
         go.transform.SetParent(transform);
 
         LineRenderer lr = go.AddComponent<LineRenderer>();
-        lr.positionCount = 2;
-        lr.SetPosition(0, ToWorld(a.pos_m, 0.05f));
-        lr.SetPosition(1, ToWorld(b.pos_m, 0.05f));
+        lr.positionCount = points.Length;
+        lr.SetPositions(points);
         lr.startWidth = lr.endWidth = edgeWidth;
+        lr.numCornerVertices = 4;   // 꺾이는 곳을 둥글게
         lr.material = new Material(FindUnlitShader());
         lr.material.color = EdgeColor;
 
         edgeLines[edge.id] = lr;
+        edgePoints[edge.id] = points;
+        RegisterLevels(go, EdgeLevels(edge));
+    }
+
+    // 통로 모양: 서버가 준 polyline_flat(꺾이는 점 포함)을 쓰고, 없으면 두 노드를 직선으로.
+    // 높이는 출발 노드 층 → 도착 노드 층으로 길이에 비례해 바뀐다 (계단은 비스듬한 선).
+    Vector3[] EdgeShape(EdgeData edge)
+    {
+        NodeData a = FindNode(edge.from);
+        NodeData b = FindNode(edge.to);
+
+        Vector3[] pts;
+        float[] flat = edge.polyline_flat;
+        if (flat != null && flat.Length >= 4)
+        {
+            pts = new Vector3[flat.Length / 2];
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = new Vector3(flat[i * 2], 0f, flat[i * 2 + 1]);
+        }
+        else
+        {
+            pts = new[] { ToWorld(a.pos_m), ToWorld(b.pos_m) };
+        }
+
+        float total = 0f;
+        for (int i = 0; i < pts.Length - 1; i++) total += Vector3.Distance(pts[i], pts[i + 1]);
+
+        float ya = a.level * FloorHeight, yb = b.level * FloorHeight, walked = 0f;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            if (i > 0) walked += Vector3.Distance(new Vector3(pts[i - 1].x, 0f, pts[i - 1].z), new Vector3(pts[i].x, 0f, pts[i].z));
+            float t = total > 0f ? walked / total : 0f;
+            pts[i].y = Mathf.Lerp(ya, yb, t) + 0.05f;
+        }
+        return pts;
+    }
+
+    // ---------- 층별 보이기/숨기기 ----------
+    readonly Dictionary<GameObject, int[]> levelsOf = new Dictionary<GameObject, int[]>();
+
+    public int[] EdgeLevels(EdgeData edge)
+    {
+        int la = FindNode(edge.from).level, lb = FindNode(edge.to).level;
+        return la == lb ? new[] { la } : new[] { la, lb };
+    }
+
+    // 이 물체가 어느 층(들)에 속하는지 기록 (계단은 두 층 모두)
+    public void RegisterLevels(GameObject go, params int[] levels)
+    {
+        levelsOf[go] = levels;
+    }
+
+    // level = -1 이면 전체 층, 아니면 그 층만 보이게
+    public void ShowLevel(int level)
+    {
+        foreach (var pair in levelsOf)
+        {
+            if (pair.Key == null) continue;
+            pair.Key.SetActive(level < 0 || System.Array.IndexOf(pair.Value, level) >= 0);
+        }
+    }
+
+    // 통로 길이의 정확히 절반 지점 (꺾인 통로도 실제 길이 기준)
+    public Vector3 EdgeMidpoint(string edgeId)
+    {
+        Vector3[] pts = edgePoints[edgeId];
+        float total = 0f;
+        for (int i = 0; i < pts.Length - 1; i++) total += Vector3.Distance(pts[i], pts[i + 1]);
+
+        float half = total / 2f;
+        for (int i = 0; i < pts.Length - 1; i++)
+        {
+            float seg = Vector3.Distance(pts[i], pts[i + 1]);
+            if (half <= seg) return Vector3.Lerp(pts[i], pts[i + 1], seg > 0f ? half / seg : 0f);
+            half -= seg;
+        }
+        return pts[pts.Length - 1];
     }
 
     void CreateLabel(Transform parent, string text)
@@ -107,7 +201,7 @@ public class BuildingView : MonoBehaviour
         if (cam == null) return;
 
         // 모든 노드를 감싸는 범위의 가운데를 내려다본다
-        Bounds bounds = new Bounds(nodeObjects.Count > 0 ? ToWorld(Data.nodes[0].pos_m) : Vector3.zero, Vector3.zero);
+        Bounds bounds = new Bounds(nodeObjects.Count > 0 ? ToWorld(Data.nodes[0]) : Vector3.zero, Vector3.zero);
         foreach (GameObject go in nodeObjects.Values) bounds.Encapsulate(go.transform.position);
 
         float size = Mathf.Max(bounds.size.x, bounds.size.z);
@@ -145,6 +239,20 @@ public class BuildingView : MonoBehaviour
             Renderer r = nodeObjects[node.id].GetComponent<Renderer>();
             if (fireNodes.Contains(node.id)) r.material.color = FireColor;
             else r.material.color = node.type == "exit" ? ExitColor : NodeColor;
+        }
+
+        // 3) 불(화재 지점)과 연기(막힌 통로 가운데) 효과
+        if (effects != null)
+        {
+            var firePositions = new Dictionary<string, Vector3>();
+            foreach (string id in fireNodes)
+                if (nodeObjects.ContainsKey(id)) firePositions[id] = nodeObjects[id].transform.position;
+
+            var smokePositions = new Dictionary<string, Vector3>();
+            foreach (string id in blocked)
+                if (edgePoints.ContainsKey(id)) smokePositions[id] = EdgeMidpoint(id);
+
+            effects.Sync(firePositions, smokePositions);
         }
     }
 

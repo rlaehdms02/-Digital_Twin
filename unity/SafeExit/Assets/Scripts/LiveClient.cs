@@ -24,7 +24,18 @@ public class LiveClient : MonoBehaviour
 
     readonly ConcurrentQueue<string> inbox = new ConcurrentQueue<string>();
     CancellationTokenSource cts;
+    CancellationTokenSource connCts;   // 지금 연결 하나만 끊을 때 사용 (기준 위치 바꾸기)
+    volatile bool switching;
     bool needsApply;   // 건물이 아직 안 그려졌을 때 받은 메시지를 나중에 반영하기 위한 표시
+
+    // 관리자 패널에서 기준 위치를 바꾸면 연결을 끊고 새 위치로 다시 연결한다
+    public void Watch(string nodeId)
+    {
+        if (string.IsNullOrEmpty(nodeId) || nodeId == watchNode) return;
+        watchNode = nodeId;
+        switching = true;
+        connCts?.Cancel();
+    }
 
     void Start()
     {
@@ -65,24 +76,31 @@ public class LiveClient : MonoBehaviour
     {
         while (!token.IsCancellationRequested)
         {
+            connCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            CancellationToken ct = connCts.Token;
+            string node = watchNode;
+
             using (var ws = new ClientWebSocket())
             {
                 try
                 {
-                    await ws.ConnectAsync(new Uri(wsUrl + watchNode), token);
+                    await ws.ConnectAsync(new Uri(wsUrl + node), ct);
                     Connected = true;
-                    Debug.Log($"[SafeExit] WebSocket 연결됨: {watchNode}");
-                    await ReceiveLoop(ws, token);
+                    Debug.Log($"[SafeExit] WebSocket 연결됨: {node}");
+                    await ReceiveLoop(ws, ct);
                 }
-                catch (Exception e) when (!(e is OperationCanceledException))
+                catch (Exception e) when (!token.IsCancellationRequested)
                 {
-                    Debug.LogWarning($"[SafeExit] WebSocket 끊김: {e.Message}");
+                    if (!switching) Debug.LogWarning($"[SafeExit] WebSocket 끊김: {e.Message}");
                 }
+                catch (OperationCanceledException) { }
                 finally
                 {
                     Connected = false;
                 }
             }
+
+            if (switching) { switching = false; continue; }   // 위치 변경이면 바로 다시 연결
             try { await Task.Delay(2000, token); } catch (OperationCanceledException) { }
         }
     }
