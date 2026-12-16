@@ -1,0 +1,5 @@
+[
+  {"label": "시나리오 1: 위쪽 복도 화재 (사무실 앞)", "fires": [{"node_id": "P2", "block_edges": ["E_P1_P2"]}]},
+  {"label": "시나리오 2: 왼쪽 복도 화재 (인포 옆)", "fires": [{"node_id": "P5", "block_edges": ["E_P5_P3"]}]},
+  {"label": "시나리오 3: 주출입구 앞 화재", "fires": [{"node_id": "P3", "block_edges": ["E_P3_EXIT"]}]}
+]

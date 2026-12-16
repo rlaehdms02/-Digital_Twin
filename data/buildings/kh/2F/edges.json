@@ -1,0 +1,7 @@
+[
+  {"id": "E_P1_P2", "from": "P1", "to": "P2", "length_m": 4.8, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P2_P5", "from": "P2", "to": "P5", "length_m": 4.2, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P5_P3", "from": "P5", "to": "P3", "length_m": 7.0, "waypoints_m": [[5.2, 3.8]], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P3_P4", "from": "P3", "to": "P4", "length_m": 7.5, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P3_EXIT", "from": "P3", "to": "Exit_A", "length_m": 4.5, "waypoints_m": [[8.0, 0.8]], "width_m": 1.2, "kind": "door"}
+]

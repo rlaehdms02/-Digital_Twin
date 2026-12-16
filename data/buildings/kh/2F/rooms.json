@@ -1,0 +1,19 @@
+[
+  {"name": "", "type": "corridor", "rect_m": [4.5, 11.4, 12.4, 12.9]},
+  {"name": "", "type": "corridor", "rect_m": [4.5, 3.0, 5.9, 12.9]},
+  {"name": "", "type": "corridor", "rect_m": [4.5, 3.0, 17.0, 4.5]},
+  {"name": "", "type": "corridor", "rect_m": [4.5, 1.9, 7.3, 3.0]},
+  {"name": "사무실", "type": "office", "rect_m": [0.0, 12.9, 12.3, 21.1], "doors": [{"side": "S", "center_m": 6.35, "width_m": 1.8, "kind": "double"}]},
+  {"name": "C강의장", "type": "classroom", "rect_m": [12.4, 11.4, 18.7, 21.1], "doors": [{"side": "W", "center_m": 12.2, "width_m": 1.0, "kind": "door"}]},
+  {"name": "D강의장", "type": "classroom", "rect_m": [8.1, 4.6, 18.7, 11.4], "doors": [{"side": "N", "center_m": 9.1, "width_m": 1.0, "kind": "door"}]},
+  {"name": "", "type": "structure", "rect_m": [5.9, 5.7, 8.1, 11.4]},
+  {"name": "", "type": "structure", "rect_m": [6.2, 4.5, 12.0, 5.7]},
+  {"name": "휴게 공간", "type": "room", "rect_m": [0.0, 8.9, 4.5, 12.9], "doors": [{"side": "E", "center_m": 9.9, "width_m": 1.0, "kind": "door"}]},
+  {"name": "인포", "type": "info", "rect_m": [0.0, 7.0, 3.9, 8.9]},
+  {"name": "", "type": "room", "rect_m": [0.0, 0.0, 4.5, 7.0]},
+  {"name": "E/V", "type": "elevator", "rect_m": [5.4, 0.0, 7.3, 1.9], "doors": [{"side": "N", "center_m": 6.35, "width_m": 1.2, "kind": "door"}]},
+  {"name": "주출입구", "type": "entrance", "rect_m": [7.3, 0.0, 12.7, 3.0], "doors": [{"side": "N", "center_m": 8.0, "width_m": 1.1, "kind": "exit"}]},
+  {"name": "남자화장실", "type": "toilet", "rect_m": [12.7, 0.0, 15.7, 3.0], "doors": [{"side": "N", "center_m": 14.6, "width_m": 0.9, "kind": "door"}]},
+  {"name": "여자화장실", "type": "toilet", "rect_m": [15.7, 0.0, 18.1, 3.0], "doors": [{"side": "N", "center_m": 16.3, "width_m": 0.9, "kind": "door"}]},
+  {"name": "창고", "type": "room", "rect_m": [17.0, 3.0, 18.1, 4.6], "doors": [{"side": "W", "center_m": 3.8, "width_m": 0.9, "kind": "door"}]}
+]

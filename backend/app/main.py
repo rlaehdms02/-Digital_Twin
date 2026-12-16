@@ -243,6 +243,8 @@ def get_building():
         "edges": [with_polyline(e) for e in building["edges"].values()],
         "exits": [n["id"] for n in building["nodes"].values() if n["type"] == "exit"],
         "qr_codes": qr_codes,
+        "scenarios": building["scenarios"],   # 관리자 화재 시나리오 버튼
+        "rooms": building["rooms"],           # 방 배치 (Unity 3D 용)
     }
 
 

@@ -1,0 +1,7 @@
+[
+  {"id": "QR-KH-01", "token": "k7Qp2a", "node_id": "P1", "viewer_heading_deg": 0, "mount": "현위치 피난안내도 옆 (방향은 현장 확인 후 수정)"},
+  {"id": "QR-KH-02", "token": "m3Xr8d", "node_id": "P2", "viewer_heading_deg": 0, "mount": "사무실 문 옆 (현장 확인)"},
+  {"id": "QR-KH-03", "token": "b9Lw4t", "node_id": "P3", "viewer_heading_deg": 0, "mount": "주출입구 앞 벽 (현장 확인)"},
+  {"id": "QR-KH-04", "token": "z2Hn6c", "node_id": "P4", "viewer_heading_deg": 0, "mount": "화장실 입구 옆 (현장 확인)"},
+  {"id": "QR-KH-05", "token": "f5Ve1y", "node_id": "P5", "viewer_heading_deg": 0, "mount": "인포 옆 벽 (현장 확인)"}
+]

@@ -1,0 +1,8 @@
+[
+  {"id": "P1", "name": "현위치 (D강의장 앞, 위쪽 복도)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [10.0, 12.2]},
+  {"id": "P2", "name": "위쪽 복도 왼쪽 끝 (사무실 앞)", "type": "junction", "floor": "2F", "level": 0, "pos_m": [5.2, 12.2]},
+  {"id": "P5", "name": "왼쪽 복도 (인포 옆)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [5.2, 8.0]},
+  {"id": "P3", "name": "주출입구 앞 (아래 복도)", "type": "junction", "floor": "2F", "level": 0, "pos_m": [8.0, 3.8]},
+  {"id": "P4", "name": "화장실 앞 (아래 복도 오른쪽)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [15.5, 3.8]},
+  {"id": "Exit_A", "name": "주출입구", "type": "exit", "floor": "2F", "level": 0, "pos_m": [9.5, 0.8]}
+]

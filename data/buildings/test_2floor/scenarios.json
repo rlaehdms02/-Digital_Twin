@@ -1,0 +1,7 @@
+[
+  {"label": "시나리오 1: P2 근처 화재", "fires": [{"node_id": "P2", "block_edges": ["E_P2_P3"]}]},
+  {"label": "시나리오 2: P5 근처 화재", "fires": [{"node_id": "P5", "block_edges": ["E_P5_P3"]}]},
+  {"label": "시나리오 3: 출구 앞 화재", "fires": [{"node_id": "P4", "block_edges": ["E_P4_EXIT"]}]},
+  {"label": "시나리오 4: 3F 동측 계단 화재", "fires": [{"node_id": "Q3", "block_edges": ["E_ST_E"]}]},
+  {"label": "시나리오 5: 3F 계단 2곳 모두 화재", "fires": [{"node_id": "Q3", "block_edges": ["E_ST_E"]}, {"node_id": "Q1", "block_edges": ["E_ST_W"]}]}
+]

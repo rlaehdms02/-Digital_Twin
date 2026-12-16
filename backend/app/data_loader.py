@@ -29,7 +29,15 @@ def load_building(data_dir: Path | None = None) -> dict:
         n.setdefault("level", 0)
         n.setdefault("floor", "2F")
 
+    # 관리자 화재 시나리오 버튼 목록 (없으면 빈 목록)
+    scenarios = read_json(data_dir, "scenarios.json") if (data_dir / "scenarios.json").exists() else []
+
+    # 방 배치 (Unity 에서 방 바닥·이름을 그리는 용도, 없으면 빈 목록)
+    rooms = read_json(data_dir, "rooms.json") if (data_dir / "rooms.json").exists() else []
+
     return {
+        "scenarios": scenarios,
+        "rooms": rooms,
         "dataset": data_dir.relative_to(BUILDINGS_DIR).as_posix() if data_dir.is_relative_to(BUILDINGS_DIR) else str(data_dir),
         "nodes": {n["id"]: n for n in nodes},
         "edges": {e["id"]: e for e in edges},
