@@ -189,7 +189,7 @@ public class BuildingView : MonoBehaviour
         tm.font = font;
         label.GetComponent<MeshRenderer>().material = font.material;
         tm.text = text;
-        tm.characterSize = 0.25f;
+        tm.characterSize = 0.16f;
         tm.fontSize = 48;
         tm.anchor = TextAnchor.MiddleCenter;
         tm.color = Color.black;

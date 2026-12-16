@@ -43,24 +43,19 @@ public class AdminPanel : MonoBehaviour
         GUILayout.Label(live != null && live.Connected ? "[실시간 연결됨]" : "[연결 안 됨]");
         GUILayout.Space(6);
 
-        // ---------- 2F 시나리오 ----------
-        if (GUILayout.Button("시나리오 1: P2 근처 화재", GUILayout.Height(30)))
-            StartCoroutine(Post("/event/fire", "{\"node_id\":\"P2\",\"block_edges\":[\"E_P2_P3\"]}"));
-        if (GUILayout.Button("시나리오 2: P5 근처 화재", GUILayout.Height(30)))
-            StartCoroutine(Post("/event/fire", "{\"node_id\":\"P5\",\"block_edges\":[\"E_P5_P3\"]}"));
-        if (GUILayout.Button("시나리오 3: 출구 앞 화재", GUILayout.Height(30)))
-            StartCoroutine(Post("/event/fire", "{\"node_id\":\"P4\",\"block_edges\":[\"E_P4_EXIT\"]}"));
-
-        // ---------- 3F 시나리오 (2개 층 테스트 데이터일 때만) ----------
-        if (HasNode("Q3"))
+        // ---------- 화재 시나리오 (서버 데이터의 scenarios.json 에서 버튼을 만든다) ----------
+        if (building != null && building.Data != null && building.Data.scenarios != null && building.Data.scenarios.Length > 0)
         {
-            if (GUILayout.Button("시나리오 4: 3F 동측 계단 화재", GUILayout.Height(30)))
-                StartCoroutine(Post("/event/fire", "{\"node_id\":\"Q3\",\"block_edges\":[\"E_ST_E\"]}"));
-            if (GUILayout.Button("시나리오 5: 3F 계단 2곳 모두 화재", GUILayout.Height(30)))
+            foreach (ScenarioData sc in building.Data.scenarios)
             {
-                StartCoroutine(Post("/event/fire", "{\"node_id\":\"Q3\",\"block_edges\":[\"E_ST_E\"]}"));
-                StartCoroutine(Post("/event/fire", "{\"node_id\":\"Q1\",\"block_edges\":[\"E_ST_W\"]}"));
+                if (GUILayout.Button(sc.label, GUILayout.Height(30)))
+                    foreach (ScenarioFire f in sc.fires)
+                        StartCoroutine(Post("/event/fire", JsonUtility.ToJson(f)));
             }
+        }
+        else
+        {
+            GUILayout.Label("시나리오 없음 (scenarios.json 확인)");
         }
 
         GUILayout.Space(6);

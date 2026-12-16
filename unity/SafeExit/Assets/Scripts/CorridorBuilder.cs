@@ -90,6 +90,9 @@ public class CorridorBuilder : MonoBehaviour
             floor.transform.SetPositionAndRotation(mid + Vector3.up * -0.025f, rot);
             floor.transform.localScale = new Vector3(width, 0.05f, len + width);
 
+            // 방 배치(rooms.json)가 있으면 방 벽과 문을 RoomBuilder 가 그리므로 복도 벽은 생략
+            if (building.Data.rooms != null && building.Data.rooms.Length > 0) continue;
+
             // 벽: 교차로(노드)와 꺾이는 곳에 입구가 생기도록 양 끝을 폭의 절반만큼 줄인다
             float wallLen = Mathf.Max(0f, len - width);
             if (wallLen <= 0.01f) continue;

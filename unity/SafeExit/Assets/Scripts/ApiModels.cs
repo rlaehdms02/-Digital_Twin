@@ -26,6 +26,42 @@ public class EdgeData
     public float[] polyline_flat;  // [x1, y1, x2, y2, ...] 꺾이는 점까지 포함한 통로 모양
 }
 
+// 관리자 화재 시나리오 버튼 (데이터 폴더의 scenarios.json)
+[Serializable]
+public class ScenarioFire
+{
+    public string node_id;
+    public string[] block_edges;
+}
+
+[Serializable]
+public class ScenarioData
+{
+    public string label;          // 버튼 글자
+    public ScenarioFire[] fires;  // 한 번에 일으킬 화재들
+}
+
+// 방의 문: side = 어느 벽(N/S/E/W), center_m = 문 가운데 위치 (N/S 벽이면 x, E/W 벽이면 y)
+[Serializable]
+public class DoorData
+{
+    public string side;
+    public float center_m;
+    public float width_m;
+    public string kind;     // door(일반), double(양문), exit(출입구·비상구)
+}
+
+// 방 배치 (데이터 폴더의 rooms.json) — 사각형 [x최소, y최소, x최대, y최대] (m)
+[Serializable]
+public class RoomData
+{
+    public string name;     // "D강의장"
+    public string type;     // office, classroom, toilet, entrance, elevator, info, structure, room, corridor
+    public int level;       // 층 (0 = 기본 층)
+    public float[] rect_m;
+    public DoorData[] doors;
+}
+
 [Serializable]
 public class BuildingData
 {
@@ -35,6 +71,8 @@ public class BuildingData
     public NodeData[] nodes;
     public EdgeData[] edges;
     public string[] exits;
+    public ScenarioData[] scenarios;
+    public RoomData[] rooms;
 }
 
 // ---------- WebSocket 으로 받는 실시간 메시지 ----------
