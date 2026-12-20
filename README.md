@@ -1,75 +1,72 @@
-# SafeExit — 실내 화재 대피 디지털 트윈
+# SafeExit
 
-화재가 났을 때 대피자가 **QR코드를 스캔해 현재 위치를 인식**하고, 연기와 차단 구역을 피한 **가장 안전한 출구 경로**를 360도 파노라마와 방향 화살표로 안내받는 서비스입니다.
-관리자는 Unity 3D 관제 화면에서 화재 위치, 위험 구역, 대피 경로를 한눈에 확인합니다.
+피난안내도 기반 실내 화재 대피 디지털 트윈 (8주 MVP)
 
-> 공식 소방 설비, 비상조명, 안내방송을 대체하지 않는 보조 도구입니다.
+> SafeExit는 공식 소방 설비·비상방송을 **대체하지 않는 보조 도구**입니다.
 
-## 주요 기능
+- **대피자**: 벽의 QR 스캔 → 모바일 웹(PWA)에서 현재 위치 인식 → 가장 안전한 출구까지 화살표·음성·진동 안내 (앱 설치 없음)
+- **관리자**: Unity 6 3D 관제 화면에서 화재 위치, 차단 구역, 대피 경로, 고립 노드 확인 + 화재 시나리오 입력
+- 피난안내도 사진 + 실측 1곳만으로 건물 데이터 구축 (CAD 불필요)
 
-- **QR 위치 인식**: 별도 앱 설치 없이 QR 스캔만으로 현재 위치 확인
-- **동적 경로 계산**: 화재나 통로 차단이 발생하면 우회 경로를 다시 계산
-- **실시간 전송**: WebSocket으로 변경된 경로를 즉시 전달
-- **파노라마 안내**: 실제 복도 사진 위에 방향 화살표 표시 (예정)
-- **3D 관제**: Unity에서 화재, 연기, 경로, 인원 위치 시각화 (예정)
-
-## 아키텍처
-
-![아키텍처](docs/images/architecture.png)
-
-## ERD
-
-![ERD](docs/images/erd.png)
-
-## 기술 스택
-
-| 영역 | 기술 |
-|---|---|
-| 서버 | Python, FastAPI, WebSocket, NetworkX |
-| 모바일 웹 (예정) | PWA, Pannellum 또는 Three.js |
-| 3D 관제 (예정) | Unity 6, C# |
-| 공간 데이터 | 피난안내도 기반 노드·엣지 그래프 (JSON) |
+## 시스템 구조
+```text
+[피난안내도 사진 + 실측 1곳] → [노드·엣지 JSON + 방 배치 JSON]
+        ↓
+[FastAPI 서버 (NetworkX 경로 계산, WebSocket 실시간 전송)]
+        ↓                                   ↓
+[모바일 PWA (QR → 경로 안내)]          [Unity 6 관제 화면]
+```
 
 ## 폴더 구조
-
 ```text
-├── backend/
-│   ├── app/
-│   │   ├── main.py          # FastAPI 서버
-│   │   ├── routing.py       # 경로 계산
-│   │   ├── state.py         # 화재·차단 상태 관리
-│   │   ├── ws.py            # WebSocket 실시간 전송
-│   │   └── data_loader.py   # 건물 데이터 로딩
-│   └── tests/               # API 테스트
-├── data/buildings/bldg01/2F/
-│   ├── nodes.json           # 이동 지점
-│   ├── edges.json           # 통로
-│   └── qr_codes.json        # QR 위치
-├── docs/images/             # ERD, 아키텍처
-└── history.md               # 기획 및 의사결정 기록
+backend/     FastAPI 서버 (app/, tests/)
+data/        건물 데이터 (bldg01/2F, test_2floor, kh/2F)
+frontend/    모바일 PWA (index.html, app.js, sw.js)
+tools/       QR 생성 등 도구
+docs/        데모 시나리오, 보류 아이디어
+unity/       Unity 6 관제 프로젝트 (unity/SafeExit)
 ```
 
 ## 실행 방법
-
 ```bash
 cd backend
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+pytest                      # 49 passed
+SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
+- 폰 뷰어: `http://<PC IP>:8000/app/?t=<QR 토큰>`
+- Unity: `unity/SafeExit` 를 Unity 6000.6.9f1로 열고 SampleScene에서 Play
 
-실행 후 http://localhost:8000/docs 에서 API 문서를 확인할 수 있습니다.
+### 데이터셋 (`SAFEEXIT_DATA`)
+| 값 | 설명 |
+|---|---|
+| `bldg01/2F` | 기본값, 초기 가상 데이터 (테스트용) |
+| `test_2floor` | 2개 층, 계단 2개 — 우회 경로 시연용 |
+| `kh/2F` | 실제 건물 (KH정보교육원 2층) |
 
-```bash
-pytest          # 테스트 실행
-```
+### 환경변수
+- `SAFEEXIT_ADMIN_TOKEN`: `/event/*` 관리자 API 토큰 (`X-Admin-Token` 헤더). **커밋 금지**
 
-## 진행 상황
+## 주요 기능
+- 가장 가까운 안전 출구 경로 + 안내 문장 ("직진 12m 후 좌회전")
+- 화재 입력 시 경로 재계산, WebSocket으로 폰에 즉시 전송
+- 화재 모드: 빨간 화면, 큰 화살표, 음성·진동, Wake Lock
+- 평상시 길찾기 + 파노라마 + 자이로 연동
+- 오프라인 캐시 (service worker)
+- 관리자·구조대 요약 (`/summary`): 고립 노드, 출구별 도달 노드
+- 119 버튼은 기본 데모 모드
 
-- [x] 기획 및 범위 확정 (건물 2층 1개 층, 출구 1개 MVP)
-- [x] 노드·엣지 그래프 데이터 구조
-- [x] FastAPI 경로 계산 서버
-- [ ] 모바일 파노라마 대피 뷰어
-- [ ] Unity 3D 관제 화면
-- [ ] YOLO 기반 연기·화염 감지 (확장)
+## API
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/building` | 노드·엣지·시나리오·방 배치 |
+| POST | `/scan` | QR 토큰 → 노드 |
+| GET | `/route/{node_id}` | 안전 출구 경로 (`?to=` 길찾기) |
+| GET | `/summary` | 관리자·구조대 요약 |
+| POST | `/event/fire`, `/event/block`, `/event/unblock`, `/event/reset` | 🔒 관리자 |
+| WS | `/ws/{node_id}` | 실시간 경로·화재 알림 |
 
-기획 배경과 설계 결정 과정은 [history.md](history.md)에 정리되어 있습니다.
+## 로드맵
+- 실제 파노라마 촬영, QR 부착
+- 센서·BLE·화재 감지 AI 연동 (MVP 이후)
