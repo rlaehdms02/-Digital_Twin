@@ -11,6 +11,7 @@ public class SummaryPanel : MonoBehaviour
 {
     public string serverUrl = "http://localhost:8000";
     public LiveClient live;
+    public BuildingView building;   // id → 한국어 이름 (비워 두면 자동으로 찾음)
 
     [Header("패널 크기 (0 = 화면 크기에 맞춰 자동)")]
     [Range(0f, 4f)] public float uiScale = 0f;
@@ -23,6 +24,17 @@ public class SummaryPanel : MonoBehaviour
     void Start()
     {
         if (live == null) live = FindAnyObjectByType<LiveClient>();
+        if (building == null) building = FindAnyObjectByType<BuildingView>();
+    }
+
+    string Name(string id) => building != null ? building.NameOf(id) : id;
+
+    // 문 앞 점(복도 중간에 지나가는 점)은 목록에서 뺀다 → 방·복도 지점만
+    bool IsPassThrough(string id)
+    {
+        if (building == null || building.Data == null) return false;
+        NodeData n = building.FindNode(id);
+        return n != null && n.type == "door_front";
     }
 
     void Update()
@@ -88,15 +100,18 @@ public class SummaryPanel : MonoBehaviour
         GUILayout.Label("화재 위치", title);
         if (s.fires != null && s.fires.Length > 0)
             foreach (FireSummary f in s.fires)
-                GUILayout.Label($"• {f.node_id} {f.name}  ({ShortTime(f.time)})", red);
+                GUILayout.Label($"• {BuildingView.ShortName(f.name)}  ({ShortTime(f.time)})", red);
         else
             GUILayout.Label("없음", normal);
 
         // 3) 막힌 통로
         GUILayout.Space(4);
         GUILayout.Label("막힌 통로", title);
-        GUILayout.Label(s.blocked_edges != null && s.blocked_edges.Length > 0
-            ? string.Join(", ", s.blocked_edges) : "없음", normal);
+        if (s.blocked_edges != null && s.blocked_edges.Length > 0)
+            foreach (string e in s.blocked_edges)
+                GUILayout.Label("• " + (building != null ? building.EdgeLabel(e) : e), normal);
+        else
+            GUILayout.Label("없음", normal);
 
         // 4) 고립 위치 (출구로 갈 수 없음 → 구조대가 먼저 갈 곳)
         GUILayout.Space(4);
@@ -105,8 +120,9 @@ public class SummaryPanel : MonoBehaviour
             GUILayout.Label("[!] 고립 위치 (구조 우선)", title);
             foreach (string id in s.trapped)
             {
+                if (IsPassThrough(id)) continue;
                 NodeSummary n = s.nodes.FirstOrDefault(v => v.id == id);
-                GUILayout.Label(n != null ? $"• {n.id} ({n.floor}) {n.name}" : $"• {id}", red);
+                GUILayout.Label(n != null ? $"• {n.floor} {BuildingView.ShortName(n.name)}" : $"• {Name(id)}", red);
             }
         }
         else
@@ -117,16 +133,17 @@ public class SummaryPanel : MonoBehaviour
         // 5) 출구 상태
         GUILayout.Space(4);
         GUILayout.Label("출구 상태", title);
-        int total = s.nodes != null ? s.nodes.Length : 0;
+        int total = s.nodes != null ? s.nodes.Count(n => !IsPassThrough(n.id)) : 0;
         foreach (ExitSummary e in s.exits)
         {
-            int count = e.reachable_from != null ? e.reachable_from.Length : 0;
+            int count = e.reachable_from != null ? e.reachable_from.Count(id => !IsPassThrough(id)) : 0;
+            string exitName = BuildingView.ShortName(e.name);
             if (count == 0)
-                GUILayout.Label($"출구 {e.id}: 갈 수 있는 위치 없음", red);
+                GUILayout.Label($"{exitName}: 갈 수 있는 위치 없음", red);
             else if (count == total)
-                GUILayout.Label($"출구 {e.id}: 모든 위치({string.Join(", ", e.reachable_from)})에서 대피 가능", normal);
+                GUILayout.Label($"{exitName}: 모든 위치({count}곳)에서 대피 가능", normal);
             else
-                GUILayout.Label($"출구 {e.id}: {string.Join(", ", e.reachable_from)} 에서 대피 가능", normal);
+                GUILayout.Label($"{exitName}: {count}곳에서 대피 가능 (전체 {total}곳)", normal);
         }
 
         GUILayout.EndVertical();

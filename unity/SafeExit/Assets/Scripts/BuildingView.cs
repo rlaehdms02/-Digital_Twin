@@ -70,16 +70,50 @@ public class BuildingView : MonoBehaviour
     void CreateNode(NodeData node)
     {
         bool isExit = node.type == "exit";
+        // 방 안 점은 조금 작게, 문 앞 점(복도 중간에 지나가는 점)은 아주 작게
+        float size = nodeSize * (node.type == "door_front" ? 0.35f : node.type == "room" ? 0.6f : 1f);
         GameObject go = GameObject.CreatePrimitive(isExit ? PrimitiveType.Cube : PrimitiveType.Sphere);
         go.name = node.id;
         go.transform.SetParent(transform);
-        go.transform.position = ToWorld(node, nodeSize * 0.5f);
-        go.transform.localScale = Vector3.one * nodeSize;
+        go.transform.position = ToWorld(node, size * 0.5f);
+        go.transform.localScale = Vector3.one * size;
         go.GetComponent<Renderer>().material.color = isExit ? ExitColor : NodeColor;
 
-        CreateLabel(go.transform, node.id);
+        string label = LabelFor(node);
+        if (label != null) CreateLabel(go.transform, label);
         nodeObjects[node.id] = go;
         RegisterLevels(go, node.level);
+    }
+
+    // 노드 위 이름표: 영어 id 대신 짧은 한국어 이름.
+    // 방 안 점은 바닥에 방 이름이 이미 있고(RoomBuilder), 문 앞 점은 지나가는 점이라 이름표를 달지 않는다 (겹침 방지)
+    string LabelFor(NodeData node)
+    {
+        if (node.type == "room" || node.type == "door_front") return null;
+        if (node.type == "exit") return "출구";
+        return ShortName(node.name);
+    }
+
+    // "현위치 (D강의장 앞, 위쪽 복도)" → "현위치"
+    public static string ShortName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        int p = name.IndexOf('(');
+        return (p > 0 ? name.Substring(0, p) : name).Trim();
+    }
+
+    // id → 짧은 이름 (없으면 id 그대로)
+    public string NameOf(string id)
+    {
+        NodeData n = Data != null ? FindNode(id) : null;
+        return n != null ? ShortName(n.name) : id;
+    }
+
+    // 통로 id → "사무실 문 앞 ~ D강의장 문 앞"
+    public string EdgeLabel(string edgeId)
+    {
+        EdgeData e = Data != null ? System.Array.Find(Data.edges, x => x.id == edgeId) : null;
+        return e != null ? $"{NameOf(e.from)} ~ {NameOf(e.to)}" : edgeId;
     }
 
     void CreateEdge(EdgeData edge)

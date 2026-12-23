@@ -103,15 +103,22 @@ public class AdminPanel : MonoBehaviour
     {
         if (live == null || building == null || building.Data == null) return;
 
+        // 출구와 문 앞 점(지나가는 점)은 빼고, 버튼에는 영어 id 대신 짧은 한국어 이름
         var ids = new List<string>();
+        var names = new List<string>();
         foreach (NodeData n in building.Data.nodes)
-            if (n.type != "exit") ids.Add(n.id);
+        {
+            if (n.type == "exit" || n.type == "door_front") continue;
+            ids.Add(n.id);
+            names.Add(BuildingView.ShortName(n.name));
+        }
 
         if (watchIndex < 0) watchIndex = System.Math.Max(0, ids.IndexOf(live.watchNode));
 
         GUILayout.Space(6);
         GUILayout.Label("기준 위치");
-        int picked = GUILayout.SelectionGrid(watchIndex, ids.ToArray(), 5, GUILayout.Height(ids.Count > 5 ? 52 : 26));
+        int rows = (ids.Count + 2) / 3;
+        int picked = GUILayout.SelectionGrid(watchIndex, names.ToArray(), 3, GUILayout.Height(rows * 26));
         if (picked != watchIndex)
         {
             watchIndex = picked;
@@ -122,14 +129,23 @@ public class AdminPanel : MonoBehaviour
     void DrawStatus()
     {
         if (live == null || live.Latest == null) { GUILayout.Label("상황 정보 대기 중…"); return; }
+        if (building == null || building.Data == null) { GUILayout.Label("건물 데이터 대기 중…"); return; }
 
         RouteData r = live.Latest.route;
         StateData s = live.Latest.state;
         GUILayout.Label(s.emergency ? "상태: 화재 발생" : "상태: 평상시");
-        GUILayout.Label($"기준 위치: {r.start}");
+        GUILayout.Label($"기준 위치: {building.NameOf(r.start)}");
         if (r.reachable)
         {
-            GUILayout.Label($"대피 경로: {string.Join(" → ", r.path)} ({r.distance_m:0}m)");
+            // 문 앞 점은 빼고 이름으로: 현위치 → 위쪽 복도 왼쪽 끝 → … → 출구
+            var stops = new List<string>();
+            foreach (string id in r.path)
+            {
+                NodeData n = building.FindNode(id);
+                if (n != null && n.type == "door_front") continue;
+                stops.Add(building.NameOf(id));
+            }
+            GUILayout.Label($"대피 경로: {string.Join(" → ", stops)} ({r.distance_m:0}m)");
             if (r.instructions != null && r.instructions.Length > 0)
                 GUILayout.Label($"첫 안내: {r.instructions[0].text}");
         }
