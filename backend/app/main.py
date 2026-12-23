@@ -54,12 +54,24 @@ def check_edge(edge_id: str):
         raise HTTPException(status_code=404, detail=f"엣지 {edge_id} 없음")
 
 
+def route_for(node_id: str, to: str | None = None) -> dict:
+    """이 위치에 있는 사람 기준 경로.
+    불난 '방' 안에 있는 사람은 그 불 때문에 막힌 통로(자기 방 문, 문 앞 복도)로도 빠져나가게 하고,
+    at_fire 로 표시한다 (화면: '바로 나가면서 문 닫기').
+    복도에서 난 불은 예외 없이 모두에게 막힘 (불길 속 통로로 보내지 않기 위해)."""
+    in_burning_room = building["nodes"][node_id]["type"] == "room" and state.is_fire_at(node_id)
+    blocked = state.blocked_for(node_id) if in_burning_room else state.blocked_edges
+    route = find_route(building, node_id, blocked, to)
+    route["at_fire"] = in_burning_room
+    return route
+
+
 def route_message(node_id: str) -> dict:
     """WebSocket 으로 보낼 메시지: 현재 상황 + 이 노드에서의 경로"""
     return {
         "type": "route_update",
         "state": state.to_dict(),
-        "route": find_route(building, node_id, state.blocked_edges),
+        "route": route_for(node_id),
     }
 
 
@@ -75,11 +87,12 @@ def make_summary() -> dict:
     for n in building["nodes"].values():
         if n["type"] == "exit":
             continue
-        r = find_route(building, n["id"], state.blocked_edges)
+        r = route_for(n["id"])
         nodes.append({
             "id": n["id"],
             "name": n["name"],
             "floor": n.get("floor", "2F"),
+            "type": n["type"],
             "reachable": r["reachable"],
             "exit": r.get("exit"),
             "distance_m": r["distance_m"],
@@ -140,7 +153,7 @@ def get_route(node_id: str, to: str | None = None):
     check_node(node_id)
     if to:
         check_node(to)
-    return find_route(building, node_id, state.blocked_edges, to)
+    return route_for(node_id, to)
 
 
 @app.post("/scan")
@@ -153,7 +166,7 @@ def scan_qr(req: ScanRequest):
         "qr_id": qr["id"],
         "node": building["nodes"][node_id],
         "viewer_heading_deg": qr["viewer_heading_deg"],
-        "route": find_route(building, node_id, state.blocked_edges),
+        "route": route_for(node_id),
         "state": state.to_dict(),
     }
 

@@ -1,7 +1,17 @@
 [
-  {"id": "E_P1_P2", "from": "P1", "to": "P2", "length_m": 4.8, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
-  {"id": "E_P2_P5", "from": "P2", "to": "P5", "length_m": 4.2, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P2_JOF", "from": "P2", "to": "J_OFFICE", "length_m": 1.15, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_JOF_JD", "from": "J_OFFICE", "to": "J_D", "length_m": 2.75, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_JD_P1", "from": "J_D", "to": "P1", "length_m": 0.9, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P2_JL", "from": "P2", "to": "J_LOUNGE", "length_m": 2.3, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_JL_P5", "from": "J_LOUNGE", "to": "P5", "length_m": 1.9, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
   {"id": "E_P5_P3", "from": "P5", "to": "P3", "length_m": 7.0, "waypoints_m": [[5.2, 3.8]], "width_m": 1.5, "kind": "corridor"},
-  {"id": "E_P3_P4", "from": "P3", "to": "P4", "length_m": 7.5, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
-  {"id": "E_P3_EXIT", "from": "P3", "to": "Exit_A", "length_m": 4.5, "waypoints_m": [[8.0, 0.8]], "width_m": 1.2, "kind": "door"}
+  {"id": "E_P3_JW", "from": "P3", "to": "J_WCM", "length_m": 6.6, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_JW_P4", "from": "J_WCM", "to": "P4", "length_m": 0.9, "waypoints_m": [], "width_m": 1.5, "kind": "corridor"},
+  {"id": "E_P3_EXIT", "from": "P3", "to": "Exit_A", "length_m": 4.5, "waypoints_m": [[8.0, 0.8]], "width_m": 1.2, "kind": "door"},
+  {"id": "E_ROF_JOF", "from": "R_OFFICE", "to": "J_OFFICE", "length_m": 1.8, "waypoints_m": [], "width_m": 1.8, "kind": "door"},
+  {"id": "E_RD_JD", "from": "R_D", "to": "J_D", "length_m": 2.0, "waypoints_m": [], "width_m": 1.0, "kind": "door"},
+  {"id": "E_RC_P1", "from": "R_C", "to": "P1", "length_m": 3.6, "waypoints_m": [], "width_m": 1.0, "kind": "door"},
+  {"id": "E_RL_JL", "from": "R_LOUNGE", "to": "J_LOUNGE", "length_m": 1.8, "waypoints_m": [], "width_m": 1.0, "kind": "door"},
+  {"id": "E_RWM_JW", "from": "R_WCM", "to": "J_WCM", "length_m": 2.0, "waypoints_m": [], "width_m": 0.9, "kind": "door"},
+  {"id": "E_RWF_P4", "from": "R_WCF", "to": "P4", "length_m": 2.8, "waypoints_m": [[16.3, 3.8]], "width_m": 0.9, "kind": "door"}
 ]

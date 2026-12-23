@@ -25,6 +25,10 @@ let retryTimer = null;
 let destination = "";     // 길찾기 목적지 노드 ("" = 가장 가까운 출구)
 let nodeNames = {};       // { P1: "서측 복도 끝 ...", ... } 목적지 목록·안내 문구용
 let buildingData = null;  // GET /building 결과 (미니맵·목적지 목록용, 오프라인이면 폰에 저장해 둔 것)
+let stepHistory = [];         // 지나온 지점 [{ id, heading }] ('이전 지점' 버튼용)
+
+// 경로를 따라갈 때 멈추지 않고 지나가는 지점 (방 문 앞처럼 복도 중간에 있는 점)
+const PASS_THROUGH = new Set(["door_front"]);
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -43,6 +47,7 @@ function render(route, state) {
   // 1-2) 화재 모드 화면 (경로가 바뀌면 사진을 보고 있었어도 화재 화면을 다시 띄운다)
   current = { route, state };
   drawMaps(route, state);   // 미니맵 (길찾기 화면 + 화재 화면)
+  updateStepButtons(route); // '다음 지점 도착' / '이전 지점' 버튼
   const keyNow = route.reachable ? route.path.join(",") : "unreachable";
   if (lastPathKey !== "" && keyNow !== lastPathKey) fireViewClosed = false;
   renderFire(route, state);
@@ -76,8 +81,7 @@ function render(route, state) {
   const turn = startTurn(route);       // 화재 화면과 같게: 지금 당장 어느 쪽으로 돌지
   document.getElementById("arrow").textContent = turn ? turn.icon : (ARROWS[first.action] || "↑");
   document.getElementById("next-text").textContent = turn && turn.text ? `${turn.text} ${first.text}` : first.text;
-  document.getElementById("summary").textContent =
-    `${route.goal ? "목적지" : "출구"}까지 ${Math.round(route.distance_m)}m · ${route.path.join(" → ")}`;
+  updateSummary(route);
 
   // 4) 전체 안내 목록
   const list = document.getElementById("steps");
@@ -100,7 +104,10 @@ function render(route, state) {
     announce(`경로가 바뀌었습니다. ${say}`, true);
     lookAtNext(route);
   } else if (newFire) {
-    announce(`화재가 발생했습니다. 현재 경로는 안전합니다. ${say}`, true);
+    // 서버는 '안전'을 보장하지 않는다 → "안전합니다" 대신 "빨리 밖으로 나가세요"
+    announce(route.at_fire
+      ? `불이 났습니다. 빨리 밖으로 나가세요. 나갈 때 문을 닫아 주세요. ${say}`
+      : `불이 났습니다. 빨리 밖으로 나가세요. ${say}`, true);
   }
 }
 
@@ -145,6 +152,10 @@ function renderFire(route, state) {
   const text = document.getElementById("fire-text");
   const dist = document.getElementById("fire-dist");
   const next = document.getElementById("fire-next");
+  document.getElementById("fire-top").textContent = route.at_fire
+    ? "🔥 이 방에서 불이 났습니다 · 빨리 밖으로"
+    : "🔥 불이 났습니다 · 빨리 밖으로 나가세요";
+  fire.classList.remove("safe");
 
   if (!route.reachable) {
     fire.classList.add("trapped");
@@ -156,6 +167,18 @@ function renderFire(route, state) {
   }
 
   fire.classList.remove("trapped");
+
+  // 출구에 도착함 → 초록 화면
+  if (route.path.length === 1) {
+    fire.classList.add("safe");
+    document.getElementById("fire-top").textContent = "✅ 출구 도착";
+    arrow.textContent = "✅";
+    text.textContent = "출구에 도착했습니다";
+    dist.textContent = "건물 밖 안전한 곳으로 이동하세요";
+    next.textContent = "";
+    return;
+  }
+
   const [first, second] = route.instructions;
   const turn = startTurn(route);
   if (turn) {
@@ -167,7 +190,121 @@ function renderFire(route, state) {
     text.textContent = first.text;
   }
   dist.textContent = `출구까지 ${Math.round(route.distance_m)}m`;
-  next.textContent = second ? `그다음: ${second.text}` : "";
+  next.textContent = route.at_fire
+    ? "나갈 때 문을 닫으면 연기가 복도로 늦게 퍼집니다"
+    : (second ? `그다음: ${second.text}` : "");
+}
+
+// ---------- 단계 진행: '다음 지점 도착' ----------
+// 지점에 도착했다고 누르면 현재 위치를 그 지점으로 옮기고, 서버에서 그 자리 기준 경로를 다시 받는다.
+// 실시간 연결도 그 지점으로 다시 맺기 때문에, 이동 중에 불이 번지면 '지금 위치'에서 다시 계산된다.
+function nodeInfo(id) {
+  return buildingData ? buildingData.nodes.find((n) => n.id === id) : null;
+}
+
+function nameOf(id) {
+  return nodeNames[id] || id;
+}
+
+function isExit(id) {
+  const n = nodeInfo(id);
+  return n ? n.type === "exit" : false;
+}
+
+// 경로에서 다음으로 멈출 지점 (방 문 앞 같은 지나가는 점은 건너뛴다)
+function nextStop(route) {
+  if (!route || !route.reachable || route.path.length < 2) return null;
+  for (let i = 1; i < route.path.length; i++) {
+    const n = nodeInfo(route.path[i]);
+    if (!n || !PASS_THROUGH.has(n.type)) return { id: route.path[i], index: i };
+  }
+  return null;
+}
+
+// 그 지점에 도착했을 때 걷고 있던 방향 (다음 안내의 '왼쪽/오른쪽으로 돌아서' 기준)
+function arrivalHeading(route, index) {
+  const e = buildingData && buildingData.edges.find((x) => x.id === route.edges[index - 1]);
+  if (!e || !e.polyline_flat) return headingDeg;
+  const pts = [];
+  for (let i = 0; i < e.polyline_flat.length; i += 2) pts.push([e.polyline_flat[i], e.polyline_flat[i + 1]]);
+  if (route.path[index - 1] !== e.from) pts.reverse();
+  const [a, b] = pts.slice(-2);
+  return ((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI + 360) % 360;
+}
+
+// 안내 카드 아래 한 줄: 남은 거리 + 다음 지점 이름
+function updateSummary(route) {
+  if (!route.reachable) return;
+  const stop = nextStop(route);
+  document.getElementById("summary").textContent = stop
+    ? `${route.goal ? "목적지" : "출구"}까지 ${Math.round(route.distance_m)}m · 다음 지점: ${nameOf(stop.id)}`
+    : (isExit(nodeId) ? "건물 밖 안전한 곳으로 이동하세요" : "");
+}
+
+function updateStepButtons(route) {
+  const stop = nextStop(route);
+  const label = stop ? `✓ 다음 지점 도착: ${nameOf(stop.id)}` : "";
+  ["arrive", "fire-arrive"].forEach((id) => {
+    const btn = document.getElementById(id);
+    btn.classList.toggle("hidden", !stop);
+    btn.textContent = label;
+  });
+  ["back-step", "fire-back-step"].forEach((id) =>
+    document.getElementById(id).classList.toggle("hidden", stepHistory.length === 0)
+  );
+}
+
+function updateLocation() {
+  document.getElementById("location").textContent = nameOf(nodeId);
+}
+
+function arriveNext() {
+  if (!current) return;
+  const stop = nextStop(current.route);
+  if (!stop) return;
+  stepHistory.push({ id: nodeId, heading: headingDeg });
+  moveTo(stop.id, arrivalHeading(current.route, stop.index));
+}
+
+function goBack() {
+  const prev = stepHistory.pop();
+  if (prev) moveTo(prev.id, prev.heading);
+}
+
+async function moveTo(newId, heading) {
+  nodeId = newId;
+  headingDeg = heading;
+  lastPathKey = "";                     // 내가 움직여서 바뀐 경로이므로 '경로가 바뀌었습니다' 알림은 생략
+  updateLocation();
+  try {
+    await loadPanorama(nodeId);
+  } catch (err) {
+    document.querySelector(".pano-card").classList.add("hidden");
+  }
+
+  let st = current ? current.state : { emergency: false, blocked_edges: [], fires: [] };
+  let route = null;
+  try {
+    const url = destination && !st.emergency
+      ? `${API}/route/${nodeId}?to=${encodeURIComponent(destination)}`
+      : `${API}/route/${nodeId}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    route = await res.json();
+  } catch (err) {
+    const last = load(`last:${nodeId}`);  // 오프라인: 이 지점에서 예전에 받은 경로
+    if (last) { route = last.route; st = last.state; }
+  }
+
+  if (route) {
+    render(route, st);
+    const inFire = st.emergency && !document.getElementById("fire").classList.contains("hidden");
+    announce(document.getElementById(inFire ? "fire-text" : "next-text").textContent, true);
+  } else {
+    document.getElementById("next-text").textContent = "연결이 끊겨 이 지점 안내가 없습니다";
+    document.getElementById("summary").textContent = "가까운 QR을 찍거나 비상구 표시등을 따라 이동하세요";
+  }
+  connect();                            // 이 지점 기준으로 실시간 안내를 다시 받는다
 }
 
 // QR 앞에 선 사람(바라보는 방향 = headingDeg)이 출발하려면 어느 쪽으로 돌아야 하는지
@@ -243,10 +380,12 @@ async function scan(token) {
   nodeId = data.node.id;
   lastPathKey = "";
   wasEmergency = false;
+  stepHistory = [];                          // QR 을 새로 찍으면 그 자리부터 다시 시작
+  nodeNames[data.node.id] = data.node.name;
 
   document.getElementById("picker").classList.add("hidden");
   document.getElementById("guide").classList.remove("hidden");
-  document.getElementById("location").textContent = `${data.node.id} · ${data.node.name}`;
+  updateLocation();
 
   headingDeg = data.viewer_heading_deg || 0;
   try {
@@ -293,13 +432,15 @@ async function loadBuilding() {
     nodeNames = Object.fromEntries(b.nodes.map((n) => [n.id, n.name]));
     select.innerHTML = '<option value="">🚪 가장 가까운 출구</option>';
     b.nodes
-      .filter((n) => n.id !== nodeId)
+      .filter((n) => n.id !== nodeId && !PASS_THROUGH.has(n.type))
       .forEach((n) => {
         const opt = document.createElement("option");
         opt.value = n.id;
-        opt.textContent = `${n.type === "exit" ? "🚪" : "📍"} ${n.id} · ${n.name}`;
+        opt.textContent = `${n.type === "exit" ? "🚪" : n.type === "room" ? "🏠" : "📍"} ${n.name}`;
         select.appendChild(opt);
       });
+    if (current) { updateStepButtons(current.route); updateSummary(current.route); }   // 이름이 도착했으니 글자도 다시
+    updateLocation();
   } catch (err) {
     console.warn("목적지 목록을 못 받았습니다:", err);   // 오프라인이면 출구 안내만
   }
@@ -325,10 +466,12 @@ function updateModeLabel(route, state) {
   const mode = document.getElementById("mode");
   const select = document.getElementById("dest");
   select.disabled = !!state.emergency;          // 화재 중에는 목적지를 못 바꾼다
-  if (state.emergency) {
+  if (state.emergency && route.at_fire) {
+    mode.textContent = "🔥 이 방에서 불이 났습니다 — 빨리 밖으로 나가세요 (나갈 때 문 닫기)";
+  } else if (state.emergency) {
     mode.textContent = destination
-      ? "🔥 화재 발생 — 목적지 안내를 멈추고 가장 가까운 출구로 안내합니다"
-      : "🔥 화재 발생 — 가장 가까운 출구로 안내합니다";
+      ? "🔥 불이 났습니다 — 목적지 안내를 멈추고 가장 가까운 출구로 안내합니다"
+      : "🔥 불이 났습니다 — 빨리 밖으로 나가세요";
   } else if (route.goal) {
     mode.textContent = `🧭 길찾기 모드 · ${route.goal} ${nodeNames[route.goal] || ""}`;
   } else {
@@ -522,6 +665,12 @@ document.getElementById("gyro").addEventListener("click", () => {
   else viewer.startOrientation();
   setTimeout(updateGyroButton, 300);
 });
+
+// ---------- 단계 진행 버튼 (평상시 + 화재 화면) ----------
+document.getElementById("arrive").addEventListener("click", arriveNext);
+document.getElementById("fire-arrive").addEventListener("click", arriveNext);
+document.getElementById("back-step").addEventListener("click", goBack);
+document.getElementById("fire-back-step").addEventListener("click", goBack);
 
 // ---------- 화재 모드 버튼 ----------
 document.getElementById("fire-voice").addEventListener("click", () => setVoice(!voiceOn));

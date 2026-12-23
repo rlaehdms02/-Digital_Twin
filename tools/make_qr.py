@@ -4,6 +4,7 @@ qr_codes.json 을 읽어서 QR 이미지(PNG)와 인쇄용 페이지(HTML)를 �
 
 사용법 (safeexit 폴더에서):
     python tools/make_qr.py --base http://192.168.40.95:8000
+    SAFEEXIT_DATA=kh/2F python tools/make_qr.py --base https://...   ← 서버와 같은 데이터로
 
 결과:
     tools/out/qr/QR-2F-01.png ...
@@ -12,13 +13,17 @@ qr_codes.json 을 읽어서 QR 이미지(PNG)와 인쇄용 페이지(HTML)를 �
 import argparse
 import html
 import json
+import os
 from pathlib import Path
 
 import qrcode
 
 ROOT = Path(__file__).resolve().parents[1]
-QR_FILE = ROOT / "data" / "buildings" / "bldg01" / "2F" / "qr_codes.json"
-NODE_FILE = ROOT / "data" / "buildings" / "bldg01" / "2F" / "nodes.json"
+# 서버와 같은 환경 변수로 데이터를 고른다 (기본값 bldg01/2F)
+DATASET = os.environ.get("SAFEEXIT_DATA", "bldg01/2F")
+DATA_DIR = ROOT / "data" / "buildings" / DATASET
+QR_FILE = DATA_DIR / "qr_codes.json"
+NODE_FILE = DATA_DIR / "nodes.json"
 OUT_DIR = ROOT / "tools" / "out" / "qr"
 
 
@@ -42,7 +47,7 @@ def main():
         img.save(png)
 
         node = nodes[qr["node_id"]]
-        print(f"{qr['id']}  {qr['node_id']:<3} {url}")
+        print(f"{qr['id']}  {qr['node_id']:<9} {url}")
         cards.append(f"""
   <div class="card">
     <div class="title">🔥 화재 시 대피 안내</div>
@@ -65,7 +70,7 @@ def main():
 </style></head><body>{''.join(cards)}
 </body></html>"""
     (OUT_DIR / "print.html").write_text(page, encoding="utf-8")
-    print(f"\n완료: {OUT_DIR}")
+    print(f"\n완료 ({DATASET}): {OUT_DIR}")
 
 
 if __name__ == "__main__":

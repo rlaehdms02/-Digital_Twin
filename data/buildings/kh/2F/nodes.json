@@ -4,5 +4,15 @@
   {"id": "P5", "name": "왼쪽 복도 (인포 옆)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [5.2, 8.0]},
   {"id": "P3", "name": "주출입구 앞 (아래 복도)", "type": "junction", "floor": "2F", "level": 0, "pos_m": [8.0, 3.8]},
   {"id": "P4", "name": "화장실 앞 (아래 복도 오른쪽)", "type": "corridor", "floor": "2F", "level": 0, "pos_m": [15.5, 3.8]},
-  {"id": "Exit_A", "name": "주출입구", "type": "exit", "floor": "2F", "level": 0, "pos_m": [9.5, 0.8]}
+  {"id": "Exit_A", "name": "주출입구", "type": "exit", "floor": "2F", "level": 0, "pos_m": [9.5, 0.8]},
+  {"id": "J_OFFICE", "name": "사무실 문 앞", "type": "door_front", "floor": "2F", "level": 0, "pos_m": [6.35, 12.2]},
+  {"id": "J_D", "name": "D강의장 문 앞", "type": "door_front", "floor": "2F", "level": 0, "pos_m": [9.1, 12.2]},
+  {"id": "J_LOUNGE", "name": "휴게 공간 문 앞", "type": "door_front", "floor": "2F", "level": 0, "pos_m": [5.2, 9.9]},
+  {"id": "J_WCM", "name": "남자화장실 문 앞", "type": "door_front", "floor": "2F", "level": 0, "pos_m": [14.6, 3.8]},
+  {"id": "R_OFFICE", "name": "사무실", "type": "room", "floor": "2F", "level": 0, "pos_m": [6.35, 14.0]},
+  {"id": "R_C", "name": "C강의장", "type": "room", "floor": "2F", "level": 0, "pos_m": [13.6, 12.2]},
+  {"id": "R_D", "name": "D강의장", "type": "room", "floor": "2F", "level": 0, "pos_m": [9.1, 10.2]},
+  {"id": "R_LOUNGE", "name": "휴게 공간", "type": "room", "floor": "2F", "level": 0, "pos_m": [3.4, 9.9]},
+  {"id": "R_WCM", "name": "남자화장실", "type": "room", "floor": "2F", "level": 0, "pos_m": [14.6, 1.8]},
+  {"id": "R_WCF", "name": "여자화장실", "type": "room", "floor": "2F", "level": 0, "pos_m": [16.3, 1.8]}
 ]

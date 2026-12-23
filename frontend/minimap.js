@@ -70,6 +70,8 @@ const SafeMap = (() => {
     const X = (x) => (x - b.x0).toFixed(2);
     const Y = (y) => (b.y1 - y).toFixed(2);          // 위아래 뒤집기
     const pts = (list) => list.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ");
+    // 표시 글자 테두리: 선이나 방 위에 겹쳐도 읽히게 (화재 화면은 어두운 테두리, 평상시는 흰 테두리)
+    const HALO = `paint-order="stroke" stroke="${fire ? "#2b0606" : "#ffffff"}" stroke-width="0.28" stroke-linejoin="round"`;
 
     const nodes = Object.fromEntries(building.nodes.map((n) => [n.id, n]));
     const edges = Object.fromEntries(building.edges.map((e) => [e.id, e]));
@@ -142,17 +144,20 @@ const SafeMap = (() => {
     building.nodes.filter((n) => n.type === "exit" && (n.level || 0) === level).forEach((n) => {
       out.push(`<g transform="translate(${X(n.pos_m[0])} ${Y(n.pos_m[1])}) scale(${k.toFixed(2)})">` +
         `<rect x="-0.55" y="-0.55" width="1.1" height="1.1" rx="0.15" fill="#2e7d32" stroke="#ffffff" stroke-width="0.12"/>` +
-        `<text x="0.8" y="0" font-size="0.75" dominant-baseline="middle" font-weight="700" fill="${fire ? "#c8f7a8" : "#2e7d32"}">출구</text></g>`);
+        `<text x="0.8" y="0" font-size="0.75" dominant-baseline="middle" font-weight="700" ${HALO} fill="${fire ? "#c8f7a8" : "#2e7d32"}">출구</text></g>`);
     });
 
     // 7) 화재 위치 (불꽃 모양: 이모지는 기종에 따라 안 보일 수 있어서 직접 그린다)
+    const fireAtMe = ((state && state.fires) || []).some((f) => f.node_id === startId);
     ((state && state.fires) || []).forEach((f) => {
       const n = nodes[f.node_id];
       if (!n || (n.level || 0) !== level) return;
+      const label = f.node_id === startId ? "" :   // 내 위치와 겹치면 아래 '현재' 글자에 합친다
+        `<text x="0" y="1.75" font-size="0.7" text-anchor="middle" font-weight="700" ${HALO} fill="${fire ? "#ffcdd2" : "#c62828"}">화재</text>`;
       out.push(`<g transform="translate(${X(n.pos_m[0])} ${Y(n.pos_m[1])}) scale(${k.toFixed(2)})">` +
         `<circle r="1.0" fill="#e53935" stroke="#ffffff" stroke-width="0.12"/>` +
         `<path d="M 0 -0.62 C 0.42 -0.2 0.5 0.05 0.42 0.3 C 0.33 0.58 -0.33 0.58 -0.42 0.3 C -0.5 0.05 -0.3 -0.1 -0.15 -0.32 C -0.05 -0.1 0.05 -0.1 0 -0.62 Z" fill="#ffd54f"/>` +
-        `<text x="0" y="1.75" font-size="0.7" text-anchor="middle" font-weight="700" fill="${fire ? "#ffcdd2" : "#c62828"}">화재</text></g>`);
+        label + `</g>`);
     });
 
     // 8) 현재 위치 (파란 점 + 내가 바라보는 방향 부채꼴 + '현재')
@@ -162,8 +167,8 @@ const SafeMap = (() => {
       const main = fire ? "#ffffff" : "#1e6fd9", edge = fire ? "#1e6fd9" : "#ffffff";
       out.push(`<g transform="translate(${X(me.pos_m[0])} ${Y(me.pos_m[1])}) scale(${k.toFixed(2)})">` +
         `<path d="M 0 0 L -0.9 -2.0 A 2.2 2.2 0 0 1 0.9 -2.0 Z" fill="${main}" fill-opacity="0.28" transform="rotate(${h})"/>` +
-        `<circle r="0.55" fill="${main}" stroke="${edge}" stroke-width="0.2"/>` +
-        `<text x="0" y="-0.95" font-size="0.75" text-anchor="middle" font-weight="700" fill="${main}">현재</text></g>`);
+        (fireAtMe ? "" : `<circle r="0.55" fill="${main}" stroke="${edge}" stroke-width="0.2"/>`) +   // 불난 곳이면 불꽃이 보이게 점은 생략
+        `<text x="0" y="${fireAtMe ? -1.35 : -0.95}" font-size="0.75" text-anchor="middle" font-weight="700" ${HALO} fill="${main}">${fireAtMe ? "현재 (불난 곳)" : "현재"}</text></g>`);
     }
 
     // 9) 다른 층으로 이어지는 경로면 안내 문구

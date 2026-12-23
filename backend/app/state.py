@@ -26,6 +26,16 @@ class EmergencyState:
         for edge_id in block_edges:
             self.block(edge_id)
 
+    def blocked_for(self, node_id: str) -> set[str]:
+        """이 위치에 있는 사람 기준으로 막힌 통로.
+        불난 바로 그 자리(예: 불난 방 안)에 있는 사람은 그 불 때문에 막힌 통로로도 빠져나갈 수 있다.
+        (막혔다고 그 자리에 머무는 게 더 위험하기 때문. 방 안 화재에만 쓴다 → main.route_for)"""
+        escape = {e for f in self.fires if f["node_id"] == node_id for e in f["block_edges"]}
+        return self.blocked_edges - escape
+
+    def is_fire_at(self, node_id: str) -> bool:
+        return any(f["node_id"] == node_id for f in self.fires)
+
     def to_dict(self) -> dict:
         return {
             "blocked_edges": sorted(self.blocked_edges),

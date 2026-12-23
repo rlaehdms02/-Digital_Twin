@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <header>
@@ -21,7 +21,7 @@
 
   <!-- 화재 경고 배너: 평상시에는 숨김 -->
   <div id="alert" class="alert hidden">
-    🔥 화재 발생 — 안내가 바뀌었습니다
+    🔥 불이 났습니다 — 빨리 밖으로 나가세요
   </div>
 
   <!-- QR 대신 테스트용 위치 선택 -->
@@ -65,6 +65,12 @@
       <div id="summary" class="hint">-</div>
     </div>
 
+    <!-- 단계 진행: 다음 지점에 도착하면 누른다 → 그 자리 기준으로 경로를 다시 받는다 -->
+    <div class="step-buttons">
+      <button id="arrive" class="arrive hidden">✓ 다음 지점 도착</button>
+      <button id="back-step" class="back-step hidden">↩ 이전</button>
+    </div>
+
     <!-- 미니맵: 현재 위치(파란 점) → 출구까지 경로를 도면 위에 그린다 -->
     <div class="card map-card">
       <svg id="map" class="map hidden" role="img" aria-label="2층 미니맵: 현재 위치에서 목적지까지 경로"></svg>
@@ -81,12 +87,14 @@
 
   <!-- 화재 모드: 화재가 나면 화면 전체를 덮는 단순한 안내 (파노라마는 숨김) -->
   <section id="fire" class="fire hidden">
-    <div class="fire-top">🔥 화재 발생 · 지금 대피하세요</div>
+    <div id="fire-top" class="fire-top">🔥 불이 났습니다 · 빨리 밖으로 나가세요</div>
     <div id="fire-arrow" class="fire-arrow">↑</div>
     <div id="fire-text" class="fire-text">-</div>
     <div id="fire-dist" class="fire-dist">-</div>
     <div id="fire-next" class="fire-next"></div>
     <svg id="fire-map" class="fire-map hidden" role="img" aria-label="화재 미니맵: 초록 선이 대피 경로, 빨간 표시가 화재와 막힌 통로"></svg>
+    <button id="fire-arrive" class="fire-arrive hidden">✓ 다음 지점 도착</button>
+    <button id="fire-back-step" class="fire-back-step hidden">↩ 이전 지점으로</button>
     <div class="fire-buttons">
       <button id="fire-voice">🔇 음성 켜기</button>
       <button id="fire-repeat">🔁 다시 듣기</button>
@@ -104,7 +112,7 @@
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="minimap.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="minimap.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
