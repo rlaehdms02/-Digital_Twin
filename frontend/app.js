@@ -24,6 +24,7 @@ let retry = 0;            // 재연결 시도 횟수 (간격을 1초, 2초, 4초
 let retryTimer = null;
 let destination = "";     // 길찾기 목적지 노드 ("" = 가장 가까운 출구)
 let nodeNames = {};       // { P1: "서측 복도 끝 ...", ... } 목적지 목록·안내 문구용
+let buildingData = null;  // GET /building 결과 (미니맵·목적지 목록용, 오프라인이면 폰에 저장해 둔 것)
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -41,6 +42,7 @@ function render(route, state) {
 
   // 1-2) 화재 모드 화면 (경로가 바뀌면 사진을 보고 있었어도 화재 화면을 다시 띄운다)
   current = { route, state };
+  drawMaps(route, state);   // 미니맵 (길찾기 화면 + 화재 화면)
   const keyNow = route.reachable ? route.path.join(",") : "unreachable";
   if (lastPathKey !== "" && keyNow !== lastPathKey) fireViewClosed = false;
   renderFire(route, state);
@@ -100,6 +102,14 @@ function render(route, state) {
   } else if (newFire) {
     announce(`화재가 발생했습니다. 현재 경로는 안전합니다. ${say}`, true);
   }
+}
+
+// ---------- 미니맵 ----------
+// 길찾기 화면(밝은 색)과 화재 화면(어두운 빨강) 두 군데에 같은 경로를 그린다
+function drawMaps(route, state) {
+  const opts = { headingDeg, startId: nodeId };
+  SafeMap.draw(document.getElementById("map"), buildingData, route, state, opts);
+  SafeMap.draw(document.getElementById("fire-map"), buildingData, route, state, { ...opts, fire: true });
 }
 
 // ---------- 진동·음성 ----------
@@ -248,7 +258,7 @@ async function scan(token) {
   destination = "";
   render(data.route, data.state);
   if (fromCache) setOnline(false);
-  loadDestinations();
+  loadBuilding();
   connect();
 }
 
@@ -261,14 +271,25 @@ function showNoData() {
     "<p class=\"hint\">인터넷이 연결되면 QR 을 다시 스캔하세요 · 비상시 119</p>";
 }
 
-// ---------- 길찾기 모드 ----------
-// 목적지 목록: 건물의 모든 위치 중 지금 위치를 뺀 것
-async function loadDestinations() {
+// ---------- 건물 데이터 + 길찾기 목적지 ----------
+// 건물 전체 데이터를 받아서 미니맵을 그리고, 목적지 목록(지금 위치를 뺀 모든 위치)을 채운다.
+// 서버에 연결이 안 되면 예전에 저장해 둔 건물 데이터로 미니맵만이라도 보여 준다.
+async function loadBuilding() {
   const select = document.getElementById("dest");
+  let b = null;
   try {
     const res = await fetch(`${API}/building`);
     if (!res.ok) throw new Error(res.status);
-    const b = await res.json();
+    b = await res.json();
+    save("building", b);
+  } catch (err) {
+    console.warn("건물 데이터를 못 받았습니다, 저장본 사용:", err);
+    b = load("building");
+  }
+  if (!b) return;
+  buildingData = b;
+  if (current) drawMaps(current.route, current.state);   // 지도는 데이터가 도착하면 바로 그린다
+  try {
     nodeNames = Object.fromEntries(b.nodes.map((n) => [n.id, n.name]));
     select.innerHTML = '<option value="">🚪 가장 가까운 출구</option>';
     b.nodes
@@ -479,6 +500,14 @@ document.querySelectorAll("[data-token]").forEach((btn) =>
 );
 
 document.getElementById("voice").addEventListener("click", () => setVoice(!voiceOn));
+
+// 미니맵을 누르면 크게 / 다시 누르면 작게
+document.getElementById("map").addEventListener("click", (e) => {
+  const big = e.currentTarget.classList.toggle("map-big");
+  document.getElementById("map-hint").textContent = big
+    ? "파란 선을 따라 이동 · 지도를 누르면 작게"
+    : "파란 선을 따라 이동 · 지도를 누르면 크게";
+});
 
 // 목적지를 고르면 그 목적지까지 경로로 바꾼다
 document.getElementById("dest").addEventListener("change", (e) => {
