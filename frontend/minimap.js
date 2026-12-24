@@ -77,6 +77,7 @@ const SafeMap = (() => {
     const edges = Object.fromEntries(building.edges.map((e) => [e.id, e]));
     const onFloor = (e) => (nodes[e.from].level || 0) === level && (nodes[e.to].level || 0) === level;
     const blocked = new Set((state && state.blocked_edges) || []);
+    const fireBlocked = new Set(((state && state.fires) || []).flatMap((f) => f.block_edges || []));
     const out = [];
 
     // 0) 배경
@@ -110,10 +111,17 @@ const SafeMap = (() => {
       });
     }
 
-    // 4) 막힌 통로 (빨간 점선)
-    building.edges.filter((e) => onFloor(e) && blocked.has(e.id)).forEach((e) => {
+    // 4) 막힌 통로: 불·관리자가 막은 곳 = 빨간 점선, 연기가 퍼져서 막힌 곳 = 회색 굵은 띠 (연기 확산 시뮬레이션)
+    const smoke = new Set((state && state.smoke_edges) || []);
+    building.edges.filter((e) => onFloor(e) && smoke.has(e.id) && !blockedByFire(e.id)).forEach((e) => {
+      out.push(`<polyline points="${pts(edgePoints(e, e.from))}" fill="none" stroke="${fire ? "#bdbdbd" : "#8d8d8d"}" stroke-opacity="0.75" stroke-width="${K(1.3)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    });
+    building.edges.filter((e) => onFloor(e) && blocked.has(e.id) && blockedByFire(e.id)).forEach((e) => {
       out.push(`<polyline points="${pts(edgePoints(e, e.from))}" fill="none" stroke="#e53935" stroke-width="${K(0.9)}" stroke-dasharray="${K(0.7)} ${K(0.45)}" stroke-linecap="round"/>`);
     });
+    function blockedByFire(id) {   // 연기 목록에만 있으면 연기, 아니면 불·관리자 차단
+      return blocked.has(id) && (!smoke.has(id) || fireBlocked.has(id));
+    }
 
     // 5) 경로 (평상시 파랑, 화재 초록)
     if (route && route.reachable && route.path.length > 1) {

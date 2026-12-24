@@ -2,12 +2,12 @@
 //  - 화면 파일(html·css·js)과 건물 데이터: 먼저 서버에서 받고, 실패하면 저장본 사용 (network-first)
 //  - 파노라마 사진: 한 번 받은 사진은 저장본을 바로 사용 (cache-first)
 // 파일 구조를 크게 바꾸면 CACHE 이름의 숫자를 올린다 → 예전 저장본이 지워진다.
-const CACHE = "safeexit-v7";
+const CACHE = "safeexit-v8";
 const SHELL = [
   "/app/",
-  "/app/style.css?v=12",
-  "/app/minimap.js?v=12",
-  "/app/app.js?v=12",
+  "/app/style.css?v=13",
+  "/app/minimap.js?v=13",
+  "/app/app.js?v=13",
   "/app/vendor/pannellum/pannellum.js",
   "/app/vendor/pannellum/pannellum.css",
 ];

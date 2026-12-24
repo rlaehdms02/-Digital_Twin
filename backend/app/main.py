@@ -1,10 +1,11 @@
+import asyncio
 import os
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.data_loader import DATA_DIR, load_building
 from app.routing import find_route
@@ -54,6 +55,17 @@ class HelpCancel(BaseModel):
     node_id: str
 
 
+class SpreadRequest(BaseModel):
+    on: bool = True
+    speed_mps: float = Field(default=0.5, gt=0, le=5)      # 연기가 퍼지는 속도 (m/s)
+    time_scale: float = Field(default=1.0, gt=0, le=60)    # 1 = 실제 시간, 5 = 5배 빠르게
+    door_factor: float = Field(default=4.0, ge=1, le=20)   # 문을 지날 때 몇 배 느려지는지
+
+
+class SpreadStep(BaseModel):
+    seconds: float = Field(default=10, gt=0, le=600)       # 시뮬레이션 시계를 몇 초 앞으로 돌릴지
+
+
 # ---------- 공통 함수 ----------
 def check_node(node_id: str):
     if node_id not in building["nodes"]:
@@ -71,7 +83,7 @@ def route_for(node_id: str, to: str | None = None) -> dict:
     at_fire 로 표시한다 (화면: '바로 나가면서 문 닫기').
     복도에서 난 불은 예외 없이 모두에게 막힘 (불길 속 통로로 보내지 않기 위해)."""
     in_burning_room = building["nodes"][node_id]["type"] == "room" and state.is_fire_at(node_id)
-    blocked = state.blocked_for(node_id) if in_burning_room else state.blocked_edges
+    blocked = state.blocked_for(node_id) if in_burning_room else state.all_blocked()
     route = find_route(building, node_id, blocked, to)
     route["at_fire"] = in_burning_room
     return route
@@ -119,7 +131,9 @@ def make_summary() -> dict:
             {"node_id": f["node_id"], "name": building["nodes"][f["node_id"]]["name"], "time": f["time"]}
             for f in state.fires
         ],
-        "blocked_edges": sorted(state.blocked_edges),
+        "blocked_edges": sorted(state.all_blocked()),
+        "smoke_edges": sorted(state.smoke_only()),
+        "spread": state.to_dict()["spread"],
         "nodes": nodes,
         "trapped": trapped,
         "exits": [
@@ -204,6 +218,7 @@ def get_summary():
 async def block_edge(req: BlockRequest):
     check_edge(req.edge_id)
     state.block(req.edge_id)
+    state.update_smoke(building)
     await notify_all()
     return state.to_dict()
 
@@ -212,6 +227,7 @@ async def block_edge(req: BlockRequest):
 async def unblock_edge(req: BlockRequest):
     check_edge(req.edge_id)
     state.unblock(req.edge_id)
+    state.update_smoke(building)
     await notify_all()
     return state.to_dict()
 
@@ -222,13 +238,62 @@ async def report_fire(req: FireRequest):
     for edge_id in req.block_edges:
         check_edge(edge_id)
     state.add_fire(req.node_id, req.block_edges)
+    state.update_smoke(building)
     await notify_all()
     return state.to_dict()
 
 
 @app.post("/event/reset", dependencies=[Depends(require_admin)])
 async def reset():
+    stop_spread_task()
     state.reset()
+    await notify_all()
+    return state.to_dict()
+
+
+# ---------- 연기 확산 시뮬레이션 (3단계, 관리자 토큰 필요) ----------
+SPREAD_TICK_S = 1.0      # 실제 시간으로 몇 초마다 한 번 계산할지
+spread_task: asyncio.Task | None = None
+
+
+async def spread_loop():
+    """확산이 켜져 있는 동안 1초마다 시계를 돌리고, 막힌 통로가 바뀌면 모두에게 알린다"""
+    while state.spread_on:
+        await asyncio.sleep(SPREAD_TICK_S)
+        if not state.spread_on:
+            break
+        if state.advance(building, SPREAD_TICK_S * state.time_scale):
+            await notify_all()
+
+
+def stop_spread_task():
+    global spread_task
+    state.spread_on = False
+    if spread_task is not None:
+        spread_task.cancel()
+        spread_task = None
+
+
+@app.post("/event/spread", dependencies=[Depends(require_admin)])
+async def set_spread(req: SpreadRequest):
+    """연기 확산 켜기/끄기. 끄면 연기는 그 자리에 멈춘다 (리셋하면 사라짐)"""
+    global spread_task
+    state.speed_mps, state.time_scale, state.door_factor = req.speed_mps, req.time_scale, req.door_factor
+    if req.on:
+        state.spread_on = True
+        if spread_task is None or spread_task.done():
+            spread_task = asyncio.create_task(spread_loop())
+    else:
+        stop_spread_task()
+    state.update_smoke(building)   # 속도를 바꿨을 수 있으니 다시 계산
+    await notify_all()
+    return state.to_dict()
+
+
+@app.post("/event/spread/step", dependencies=[Depends(require_admin)])
+async def step_spread(req: SpreadStep):
+    """시뮬레이션 시계를 직접 앞으로 돌린다 (데모에서 '10초 뒤' 보기, 테스트용)"""
+    state.advance(building, req.seconds)
     await notify_all()
     return state.to_dict()
 
