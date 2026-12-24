@@ -247,6 +247,23 @@ public class BuildingView : MonoBehaviour
     public static readonly Color RouteColor = new Color(0.1f, 0.8f, 0.3f);
     public static readonly Color BlockedColor = new Color(0.9f, 0.15f, 0.15f);
     public static readonly Color FireColor = new Color(1f, 0.35f, 0.05f);
+    public static readonly Color HelpColor = new Color(0.65f, 0.25f, 0.95f);   // 구조 요청 위치 = 보라
+
+    // 구조 요청이 온 위치를 보라색으로 크게 (요약을 받을 때마다 SummaryPanel 이 부른다).
+    // 실시간 메시지가 오면 ApplyState 가 색을 먼저 되돌리고, 그다음 요약이 와서 다시 칠한다.
+    public void MarkHelp(ICollection<string> ids)
+    {
+        if (Data == null) return;
+        foreach (NodeData node in Data.nodes)
+        {
+            if (!nodeObjects.ContainsKey(node.id)) continue;
+            GameObject go = nodeObjects[node.id];
+            bool help = ids != null && ids.Contains(node.id);
+            if (help) go.GetComponent<Renderer>().material.color = HelpColor;
+            float baseSize = nodeSize * (node.type == "door_front" ? 0.35f : node.type == "room" ? 0.6f : 1f);
+            go.transform.localScale = Vector3.one * (help ? baseSize * 1.8f : baseSize);
+        }
+    }
 
     // 서버에서 받은 경로·상황으로 선과 노드 색을 바꾼다
     public void ApplyState(RouteData route, StateData state)

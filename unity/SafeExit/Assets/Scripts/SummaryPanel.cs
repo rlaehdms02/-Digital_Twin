@@ -58,6 +58,13 @@ public class SummaryPanel : MonoBehaviour
                 // 출구로 갈 수 없는 위치는 distance_m 이 null → JsonUtility 가 못 읽어서 0 으로 바꿈
                 string json = Regex.Replace(req.downloadHandler.text, "\"distance_m\"\\s*:\\s*null", "\"distance_m\":0");
                 summary = JsonUtility.FromJson<SummaryData>(json);
+                // 3D 화면에서 구조 요청 위치를 보라색으로
+                if (building != null)
+                {
+                    var ids = new System.Collections.Generic.HashSet<string>();
+                    if (summary.help != null) foreach (HelpSummary h in summary.help) ids.Add(h.node_id);
+                    building.MarkHelp(ids);
+                }
             }
         }
         loading = false;
@@ -128,6 +135,19 @@ public class SummaryPanel : MonoBehaviour
         else
         {
             GUILayout.Label("고립 위치 없음", title);
+        }
+
+        // 4-1) 폰에서 온 구조 요청 (먼저 요청한 순서)
+        if (s.help != null && s.help.Length > 0)
+        {
+            GUILayout.Space(4);
+            GUILayout.Label("[!] 구조 요청 (대피자 폰)", title);
+            foreach (HelpSummary h in s.help)
+            {
+                string why = h.reason == "smoke" ? "연기로 이동 불가" : "길 막힘";
+                string extra = (h.sound ? " · 소리 신호 중" : "") + (h.count > 1 ? $" · {h.count}회" : "");
+                GUILayout.Label($"• {h.floor} {BuildingView.ShortName(h.name)} — {why}{extra}  ({ShortTime(h.time)})", red);
+            }
         }
 
         // 5) 출구 상태

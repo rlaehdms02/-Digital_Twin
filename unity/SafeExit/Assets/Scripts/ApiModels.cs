@@ -142,6 +142,19 @@ public class ExitSummary
     public string[] reachable_from;   // 이 출구로 대피할 수 있는 위치들
 }
 
+// 폰에서 보낸 구조 요청 (POST /help) — 인원 수가 아니라 '이 위치에서 구조 요청' 신호
+[Serializable]
+public class HelpSummary
+{
+    public string node_id;
+    public string name;
+    public string floor;
+    public string reason;    // "trapped" = 길 막힘, "smoke" = 연기로 이동 불가
+    public bool sound;       // '여기 있어요' 소리를 내고 있는지
+    public string time;      // 처음 요청 시각
+    public int count;        // 같은 위치에서 보낸 횟수
+}
+
 [Serializable]
 public class SummaryData
 {
@@ -151,6 +164,7 @@ public class SummaryData
     public NodeSummary[] nodes;
     public string[] trapped;          // 출구로 갈 수 없는 위치 (구조 우선)
     public ExitSummary[] exits;
+    public HelpSummary[] help;        // 폰에서 온 구조 요청
 }
 
 [Serializable]
