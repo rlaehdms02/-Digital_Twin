@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
@@ -41,6 +42,16 @@ class FireRequest(BaseModel):
 
 class ScanRequest(BaseModel):
     token: str
+
+
+class HelpRequest(BaseModel):
+    node_id: str
+    reason: Literal["trapped", "smoke"] = "trapped"   # trapped: 출구로 갈 길이 없음 / smoke: 연기 때문에 이동 못 함
+    sound: bool = False                               # '여기 있어요' 소리를 내고 있는지
+
+
+class HelpCancel(BaseModel):
+    node_id: str
 
 
 # ---------- 공통 함수 ----------
@@ -114,6 +125,12 @@ def make_summary() -> dict:
         "exits": [
             {"id": e, "name": building["nodes"][e]["name"], "reachable_from": sorted(src)}
             for e, src in exits.items()
+        ],
+        # 폰에서 보낸 구조 요청 (먼저 요청한 순서)
+        "help": [
+            {**h, "name": building["nodes"][h["node_id"]]["name"],
+             "floor": building["nodes"][h["node_id"]].get("floor", "2F")}
+            for h in sorted(state.help_requests.values(), key=lambda h: h["time"])
         ],
     }
 
@@ -214,6 +231,24 @@ async def reset():
     state.reset()
     await notify_all()
     return state.to_dict()
+
+
+# ---------- 구조 요청 (대피자 폰 → 관제실) ----------
+# 관리자 토큰 없이 누구나 보낼 수 있어야 한다 (고립된 사람의 폰). 위치 id 가 맞는지만 확인한다.
+@app.post("/help")
+async def request_help(req: HelpRequest):
+    check_node(req.node_id)
+    state.add_help(req.node_id, req.reason, req.sound)
+    await notify_all()   # 관제 화면이 요약을 바로 다시 받도록
+    return {"ok": True, "help": state.help_requests[req.node_id]}
+
+
+@app.post("/help/cancel")
+async def cancel_help(req: HelpCancel):
+    check_node(req.node_id)
+    state.cancel_help(req.node_id)
+    await notify_all()
+    return {"ok": True}
 
 
 # ---------- WebSocket ----------

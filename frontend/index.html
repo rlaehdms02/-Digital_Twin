@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <header>
@@ -82,37 +82,53 @@
       <ol id="steps"></ol>
     </div>
 
-    <button id="voice" class="wide">🔊 음성 안내 켜기</button>
+    <button id="voice" class="wide">🔊 음성 안내 켜짐 (누르면 끄기)</button>
   </section>
 
   <!-- 화재 모드: 화재가 나면 화면 전체를 덮는 단순한 안내 (파노라마는 숨김) -->
+  <!--   .rescue 가 붙으면 대피 안내(guide-only)를 숨기고 구조 대기 화면(rescue-panel)을 보여 준다 -->
   <section id="fire" class="fire hidden">
     <div id="fire-top" class="fire-top">🔥 불이 났습니다 · 빨리 밖으로 나가세요</div>
-    <div id="fire-arrow" class="fire-arrow">↑</div>
-    <div id="fire-text" class="fire-text">-</div>
-    <div id="fire-dist" class="fire-dist">-</div>
-    <div id="fire-next" class="fire-next"></div>
+    <div id="tap-voice" class="tap-voice hidden">🔊 화면을 한 번 누르면 음성으로 안내합니다</div>
+
+    <div id="fire-arrow" class="fire-arrow guide-only">↑</div>
+    <div id="fire-text" class="fire-text guide-only">-</div>
+    <div id="fire-dist" class="fire-dist guide-only">-</div>
+    <div id="fire-next" class="fire-next guide-only"></div>
+
+    <!-- 구조 대기: 길이 막혔거나, 연기 때문에 이동할 수 없을 때 (소방청 대피 요령) -->
+    <div id="rescue" class="rescue-panel">
+      <div id="rescue-title" class="rescue-title">출구로 갈 수 없습니다</div>
+      <div class="rescue-loc">내 위치 (119에 이대로 알려 주세요)<br><b id="rescue-loc">-</b></div>
+      <ol class="rescue-steps">
+        <li>가까운 방에 들어가 <b>문을 닫으세요</b></li>
+        <li>젖은 수건이나 옷으로 <b>문틈을 막으세요</b></li>
+        <li><b>119에 내 위치</b>를 알리고 구조를 기다리세요</li>
+      </ol>
+      <button id="beacon" class="beacon">📢 여기 있어요 소리 내기</button>
+      <div class="beacon-hint">볼륨을 최대로 올려 주세요 · 구조대가 소리와 불빛으로 찾습니다</div>
+      <div id="rescue-status" class="rescue-status"></div>
+      <button id="rescue-back" class="rescue-back hidden">↩ 다시 대피 경로 보기</button>
+    </div>
+
     <svg id="fire-map" class="fire-map hidden" role="img" aria-label="화재 미니맵: 초록 선이 대피 경로, 빨간 표시가 화재와 막힌 통로"></svg>
-    <button id="fire-arrive" class="fire-arrive hidden">✓ 다음 지점 도착</button>
-    <button id="fire-back-step" class="fire-back-step hidden">↩ 이전 지점으로</button>
+    <button id="fire-arrive" class="fire-arrive guide-only hidden">✓ 다음 지점 도착</button>
+    <button id="fire-back-step" class="fire-back-step guide-only hidden">↩ 이전 지점으로</button>
     <div class="fire-buttons">
-      <button id="fire-voice">🔇 음성 켜기</button>
+      <button id="fire-voice">🔊 음성 켜짐</button>
       <button id="fire-repeat">🔁 다시 듣기</button>
     </div>
     <div class="fire-buttons">
-      <button id="fire-pano">📷 주변 사진 보기</button>
+      <button id="smoke-btn" class="smoke-btn guide-only">🌫 연기 때문에 앞이 안 보여요</button>
       <a id="call-119" class="call" href="tel:119">📞 119 전화</a>
     </div>
     <div id="demo-toast" class="demo-toast hidden">데모 모드: 실제 서비스에서는 여기서 119 전화 화면이 열립니다</div>
   </section>
 
-  <!-- 화재 중 '주변 사진 보기'를 눌렀을 때 화재 안내로 돌아가는 버튼 -->
-  <button id="back-fire" class="back-fire hidden">🔥 화재 안내로 돌아가기</button>
-
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="minimap.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="minimap.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

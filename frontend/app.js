@@ -7,7 +7,7 @@ const ARROWS = { left: "←", right: "→", arrive: "⛳", straight: "↑", stai
 
 let socket = null;      // WebSocket 연결
 let nodeId = null;      // 현재 위치 (예: "P1")
-let voiceOn = false;    // 음성 안내 켜짐 여부
+let voiceOn = true;     // 음성 안내 켜짐 여부 (기본 켜짐: 화재 때 버튼을 찾지 않아도 되게)
 let lastPathKey = "";   // 경로가 바뀌었는지 비교용
 let wasEmergency = false; // 직전에 화재 상황이었는지
 let viewer = null;        // Pannellum 360° 뷰어
@@ -16,7 +16,6 @@ let hotspotIds = [];      // 지금 화면에 올라가 있는 핫스팟 id
 let headingDeg = 0;       // QR 앞에 선 사람이 바라보는 방향
 let latest = null;        // 가장 최근에 받은 { route, state } (사진 로딩이 끝난 뒤 화살표 그릴 때 사용)
 let current = null;       // 화면에 그리고 있는 { route, state } (화재 모드 버튼용)
-let fireViewClosed = false; // 화재 중 '주변 사진 보기'로 화재 화면을 잠깐 닫았는지
 let wakeLock = null;      // 화재 중 화면이 꺼지지 않게 잡아 두는 객체
 let wakeLockPending = false;
 let lastUpdateAt = null;  // 서버에서 마지막으로 안내를 받은 시각 (ms)
@@ -29,6 +28,16 @@ let stepHistory = [];         // 지나온 지점 [{ id, heading }] ('이전 지
 
 // 경로를 따라갈 때 멈추지 않고 지나가는 지점 (방 문 앞처럼 복도 중간에 있는 점)
 const PASS_THROUGH = new Set(["door_front"]);
+
+// ---------- 소리 잠금 해제 / 구조 대기 ----------
+// 폰 브라우저는 사용자가 화면을 한 번 누르기 전에는 소리(음성·삐 소리)를 못 낸다.
+let audioUnlocked = false;  // 화면을 한 번이라도 눌렀는지
+let justUnlocked = false;   // 방금 누른 터치가 잠금 해제였는지 (그 터치로 음성 버튼이 꺼지지 않게)
+let audioCtx = null;        // '여기 있어요' 삐 소리용
+let rescue = null;          // 구조 대기 화면: null | "trapped"(길 막힘) | "smoke"(연기로 이동 불가)
+let helpSentFor = null;     // 구조 요청을 보낸 위치
+let beacon = null;          // '여기 있어요' 소리 반복 타이머
+let repeatTimer = null;     // 화재 중 음성 반복 타이머
 
 // ---------- 화면 그리기 ----------
 function render(route, state) {
@@ -48,8 +57,6 @@ function render(route, state) {
   current = { route, state };
   drawMaps(route, state);   // 미니맵 (길찾기 화면 + 화재 화면)
   updateStepButtons(route); // '다음 지점 도착' / '이전 지점' 버튼
-  const keyNow = route.reachable ? route.path.join(",") : "unreachable";
-  if (lastPathKey !== "" && keyNow !== lastPathKey) fireViewClosed = false;
   renderFire(route, state);
 
   // 2-1) 길찾기 중 목적지로 가는 길이 막혔을 때 (평상시라 119 안내는 하지 않는다)
@@ -70,7 +77,8 @@ function render(route, state) {
     document.getElementById("next-text").textContent = "출구로 갈 수 없습니다";
     document.getElementById("summary").textContent = "그 자리에서 119에 연락하고 구조를 기다리세요";
     stepsCard.classList.add("hidden");
-    announce("출구로 갈 수 없습니다. 119에 연락하세요.", true);
+    if (!state.emergency) announce("출구로 갈 수 없습니다. 119에 연락하세요.", true);   // 화재 중에는 구조 대기 화면이 말한다
+    lastPathKey = "unreachable";
     return;
   }
   nextCard.classList.remove("danger");
@@ -100,14 +108,14 @@ function render(route, state) {
   lastPathKey = key;
   wasEmergency = state.emergency;
   const say = state.emergency ? document.getElementById("fire-text").textContent : first.text;
-  if (changed) {
-    announce(`경로가 바뀌었습니다. ${say}`, true);
-    lookAtNext(route);
+  if (state.emergency && rescue) {
+    // 구조 대기 화면이면 그쪽 안내(setRescue)가 이미 말했다
   } else if (newFire) {
     // 서버는 '안전'을 보장하지 않는다 → "안전합니다" 대신 "빨리 밖으로 나가세요"
-    announce(route.at_fire
-      ? `불이 났습니다. 빨리 밖으로 나가세요. 나갈 때 문을 닫아 주세요. ${say}`
-      : `불이 났습니다. 빨리 밖으로 나가세요. ${say}`, true);
+    announce(fireMessage(route), true);
+  } else if (changed) {
+    announce(`경로가 바뀌었습니다. ${say}`, true);
+    lookAtNext(route);
   }
 }
 
@@ -122,7 +130,7 @@ function drawMaps(route, state) {
 // ---------- 진동·음성 ----------
 function announce(text, urgent) {
   if (urgent && navigator.vibrate) navigator.vibrate([300, 100, 300]);
-  if (voiceOn && "speechSynthesis" in window) {
+  if (voiceOn && audioUnlocked && text && "speechSynthesis" in window) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "ko-KR";
@@ -134,19 +142,29 @@ function announce(text, urgent) {
 // 연기 속에서는 화면을 오래 볼 수 없으므로: 큰 화살표 + 한 줄 안내 + 남은 거리만 보여 준다
 function renderFire(route, state) {
   const fire = document.getElementById("fire");
-  const back = document.getElementById("back-fire");
 
-  if (!state.emergency) {           // 평상시로 돌아오면 화재 화면을 닫는다
+  if (!state.emergency) {           // 평상시로 돌아오면 화재 화면·소리·구조 대기를 모두 끈다
     fire.classList.add("hidden");
-    back.classList.add("hidden");
-    fireViewClosed = false;
+    fire.classList.remove("rescue");
+    rescue = null;
+    helpSentFor = null;             // 서버도 초기화(reset)되면서 구조 요청을 지운다
+    stopBeacon();
+    stopRepeat();
     releaseScreen();
     return;
   }
 
   keepScreenOn();
-  fire.classList.toggle("hidden", fireViewClosed);
-  back.classList.toggle("hidden", !fireViewClosed);
+  startRepeat();
+  fire.classList.remove("hidden");
+  // 아직 화면을 한 번도 안 눌렀으면 소리를 낼 수 없다 → 누르라고 크게 알려 준다
+  document.getElementById("tap-voice").classList.toggle("hidden", !voiceOn || audioUnlocked);
+
+  // 출구로 갈 길이 없으면 구조 대기 화면, 길이 다시 열리면 대피 안내로 돌아간다
+  if (!route.reachable) setRescue("trapped");
+  else if (rescue === "trapped") setRescue(null);
+  fire.classList.toggle("rescue", !!rescue);
+  if (rescue) { renderRescue(route); return; }
 
   const arrow = document.getElementById("fire-arrow");
   const text = document.getElementById("fire-text");
@@ -156,17 +174,6 @@ function renderFire(route, state) {
     ? "🔥 이 방에서 불이 났습니다 · 빨리 밖으로"
     : "🔥 불이 났습니다 · 빨리 밖으로 나가세요";
   fire.classList.remove("safe");
-
-  if (!route.reachable) {
-    fire.classList.add("trapped");
-    arrow.textContent = "⛔";
-    text.textContent = "출구로 갈 수 없습니다";
-    dist.textContent = "그 자리에서 119에 연락하고 구조를 기다리세요";
-    next.textContent = "";
-    return;
-  }
-
-  fire.classList.remove("trapped");
 
   // 출구에 도착함 → 초록 화면
   if (route.path.length === 1) {
@@ -193,6 +200,172 @@ function renderFire(route, state) {
   next.textContent = route.at_fire
     ? "나갈 때 문을 닫으면 연기가 복도로 늦게 퍼집니다"
     : (second ? `그다음: ${second.text}` : "");
+}
+
+// ---------- 안내 문장 (음성으로 읽을 전체 문장) ----------
+function fireMessage(route) {
+  const t = document.getElementById("fire-text").textContent;
+  return route.at_fire
+    ? `불이 났습니다. 빨리 밖으로 나가세요. 나갈 때 문을 닫아 주세요. ${t}`
+    : `불이 났습니다. 빨리 밖으로 나가세요. ${t}`;
+}
+
+function rescueMessage() {
+  return rescue === "smoke"
+    ? "연기 속으로 무리하게 이동하지 마세요. 가까운 방에 들어가 문을 닫고, 119에 내 위치를 알리세요."
+    : "출구로 가는 길이 막혔습니다. 가까운 방에 들어가 문을 닫고, 119에 내 위치를 알리세요.";
+}
+
+// 지금 상황에서 처음부터 읽어 줄 문장 (음성 켜기, 다시 듣기, 화면을 처음 눌렀을 때, 반복 안내)
+function fullMessage() {
+  if (!current) return "";
+  const { route, state } = current;
+  if (!state.emergency) return document.getElementById("next-text").textContent;
+  if (rescue) return rescueMessage();
+  if (route.path.length === 1) return "출구에 도착했습니다. 건물 밖 안전한 곳으로 이동하세요.";
+  return fireMessage(route);
+}
+
+// 화재 중 20초마다 짧게 다시 읽기 (연기 때문에 화면을 못 볼 때). '여기 있어요' 소리를 낼 때는 쉰다
+function startRepeat() {
+  if (repeatTimer) return;
+  repeatTimer = setInterval(() => {
+    if (voiceOn && audioUnlocked && !beacon && current && current.state.emergency) announce(fullMessage(), false);
+  }, 20000);
+}
+
+function stopRepeat() {
+  clearInterval(repeatTimer);
+  repeatTimer = null;
+}
+
+// ---------- 소리 잠금 해제: 화면 어디든 처음 누르는 순간 ----------
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  justUnlocked = true;
+  setTimeout(() => { justUnlocked = false; }, 800);
+  try {
+    if ("speechSynthesis" in window) {          // 아이폰은 누르는 순간 한 번 말을 시켜야 이후에도 말할 수 있다
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    }
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+  } catch (err) {
+    console.warn("소리 잠금 해제 실패:", err);
+  }
+  document.getElementById("tap-voice").classList.add("hidden");
+  if (voiceOn && current && current.state.emergency) setTimeout(() => announce(fullMessage(), false), 300);
+}
+
+// ---------- 구조 대기 (길이 막혔거나, 연기 때문에 이동할 수 없을 때) ----------
+function setRescue(mode) {
+  if (mode === rescue) return;
+  rescue = mode;
+  if (mode) {
+    sendHelp();
+    announce(rescueMessage(), true);
+  } else {
+    stopBeacon();
+    cancelHelp();
+  }
+}
+
+function renderRescue(route) {
+  const smoke = rescue === "smoke";
+  document.getElementById("fire-top").textContent = smoke
+    ? "🌫 연기 속으로 무리하게 이동하지 마세요"
+    : "⛔ 출구로 가는 길이 막혔습니다";
+  document.getElementById("rescue-title").textContent = smoke
+    ? "그 자리에서 구조를 요청하세요"
+    : "출구로 갈 수 없습니다";
+  const n = nodeInfo(nodeId);
+  document.getElementById("rescue-loc").textContent = `${n && n.floor ? n.floor + " " : ""}${nameOf(nodeId)}`;
+  // 연기 때문에 멈춘 경우에만, 길이 열려 있으면 다시 대피 안내로 돌아갈 수 있다
+  document.getElementById("rescue-back").classList.toggle("hidden", !(smoke && route.reachable));
+  updateBeaconButton();
+}
+
+// 관제실에 '여기 구조 요청' 신호 보내기 (인원 수가 아니라 위치별 요청)
+async function sendHelp() {
+  if (!rescue || !nodeId) return;
+  const status = document.getElementById("rescue-status");
+  if (helpSentFor !== nodeId) status.textContent = "관제실에 구조 요청을 보내는 중…";
+  try {
+    const res = await fetch(`${API}/help`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ node_id: nodeId, reason: rescue, sound: !!beacon }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    helpSentFor = nodeId;
+    status.textContent = "✅ 관제실에 구조 요청을 보냈습니다";
+  } catch (err) {
+    status.textContent = "⚠ 구조 요청을 보내지 못했습니다 — 119에 직접 위치를 알려 주세요";
+  }
+}
+
+async function cancelHelp() {
+  if (!helpSentFor) return;
+  const id = helpSentFor;
+  helpSentFor = null;
+  try {
+    await fetch(`${API}/help/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ node_id: id }),
+    });
+  } catch (err) { /* 오프라인이면 무시 */ }
+}
+
+// ---------- '여기 있어요' 소리: 삐-삐-삐 (짧은 신호 3번 = 조난 신호) + 화면 깜빡임 ----------
+function startBeacon() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+  } catch (err) { /* 소리를 못 내도 깜빡임은 한다 */ }
+  const beep3 = () => {
+    if (audioCtx) {
+      const t0 = audioCtx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.value = 2800;       // 높은 소리가 멀리서도 잘 들린다
+        gain.gain.value = 0.6;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0 + i * 0.3);
+        osc.stop(t0 + i * 0.3 + 0.18);
+      }
+    }
+    const fire = document.getElementById("fire");
+    fire.classList.add("flash");
+    setTimeout(() => fire.classList.remove("flash"), 220);
+    if (navigator.vibrate) navigator.vibrate([180, 120, 180, 120, 180]);
+  };
+  beep3();
+  beacon = setInterval(beep3, 2500);      // 3번 울리고 잠깐 쉬기 (배터리 절약)
+}
+
+function stopBeacon() {
+  if (beacon) { clearInterval(beacon); beacon = null; }
+  updateBeaconButton();
+}
+
+function toggleBeacon() {
+  if (beacon) stopBeacon();
+  else startBeacon();
+  updateBeaconButton();
+  sendHelp();                             // 관제실에 '소리 신호 중' 여부도 알려 준다
+}
+
+function updateBeaconButton() {
+  const btn = document.getElementById("beacon");
+  btn.textContent = beacon ? "🔇 소리 멈추기" : "📢 여기 있어요 소리 내기";
+  btn.classList.toggle("on", !!beacon);
 }
 
 // ---------- 단계 진행: '다음 지점 도착' ----------
@@ -319,15 +492,28 @@ function startTurn(route) {
 // ---------- 음성 켜기/끄기 (평상시 버튼과 화재 화면 버튼이 함께 바뀜) ----------
 function setVoice(on) {
   voiceOn = on;
-  document.getElementById("voice").textContent =
-    on ? "🔊 음성 안내 켜짐 (누르면 끄기)" : "🔇 음성 안내 꺼짐 (누르면 켜기)";
-  document.getElementById("fire-voice").textContent = on ? "🔊 음성 켜짐" : "🔇 음성 켜기";
+  updateVoiceLabels();
   if (on) {
-    const inFire = current && current.state.emergency;
-    announce(document.getElementById(inFire ? "fire-text" : "next-text").textContent, false);
+    announce(fullMessage(), false);   // 화재 중이면 "불이 났습니다. 빨리 밖으로 나가세요."부터
   } else if ("speechSynthesis" in window) {
     speechSynthesis.cancel();   // 읽고 있던 문장도 바로 멈춤
   }
+  if (current) document.getElementById("tap-voice").classList.toggle("hidden", !on || audioUnlocked || !current.state.emergency);
+}
+
+function updateVoiceLabels() {
+  document.getElementById("voice").textContent =
+    voiceOn ? "🔊 음성 안내 켜짐 (누르면 끄기)" : "🔇 음성 안내 꺼짐 (누르면 켜기)";
+  document.getElementById("fire-voice").textContent = voiceOn ? "🔊 음성 켜짐" : "🔇 음성 켜기";
+}
+
+// 음성 버튼: 방금 그 터치로 소리가 풀렸으면 끄지 않고 그대로 켜 둔다
+function onVoiceButton() {
+  if (justUnlocked && voiceOn) {
+    if (!(current && current.state.emergency)) announce(fullMessage(), false);   // 화재 중이면 unlockAudio 가 이미 읽는다
+    return;
+  }
+  setVoice(!voiceOn);
 }
 
 // ---------- 화재 중 화면 꺼짐 방지 (https 에서만 동작) ----------
@@ -381,6 +567,7 @@ async function scan(token) {
   lastPathKey = "";
   wasEmergency = false;
   stepHistory = [];                          // QR 을 새로 찍으면 그 자리부터 다시 시작
+  if (rescue) setRescue(null);               // 다른 곳에서 QR 을 다시 찍었으면 예전 구조 요청은 취소
   nodeNames[data.node.id] = data.node.name;
 
   document.getElementById("picker").classList.add("hidden");
@@ -642,7 +829,9 @@ document.querySelectorAll("[data-token]").forEach((btn) =>
   btn.addEventListener("click", () => scan(btn.dataset.token))
 );
 
-document.getElementById("voice").addEventListener("click", () => setVoice(!voiceOn));
+document.getElementById("voice").addEventListener("click", onVoiceButton);
+document.addEventListener("pointerdown", unlockAudio, { capture: true });   // 화면 어디든 처음 누르면 소리 잠금 해제
+updateVoiceLabels();
 
 // 미니맵을 누르면 크게 / 다시 누르면 작게
 document.getElementById("map").addEventListener("click", (e) => {
@@ -673,18 +862,23 @@ document.getElementById("back-step").addEventListener("click", goBack);
 document.getElementById("fire-back-step").addEventListener("click", goBack);
 
 // ---------- 화재 모드 버튼 ----------
-document.getElementById("fire-voice").addEventListener("click", () => setVoice(!voiceOn));
-document.getElementById("fire-repeat").addEventListener("click", () =>
-  announce(document.getElementById("fire-text").textContent, false)
-);
-document.getElementById("fire-pano").addEventListener("click", () => {
-  fireViewClosed = true;            // 화재 화면을 잠깐 닫고 사진·전체 안내를 보여 준다
+document.getElementById("fire-voice").addEventListener("click", onVoiceButton);
+document.getElementById("fire-repeat").addEventListener("click", () => {
+  if (justUnlocked) return;         // 방금 그 터치로 이미 처음부터 읽기 시작했다
+  announce(fullMessage(), false);
+});
+
+// 연기 때문에 앞이 안 보이면: 무리하게 이동하지 않고 구조 대기 (소방청 대피 요령)
+document.getElementById("smoke-btn").addEventListener("click", () => {
+  setRescue("smoke");
   if (current) renderFire(current.route, current.state);
 });
-document.getElementById("back-fire").addEventListener("click", () => {
-  fireViewClosed = false;
+document.getElementById("rescue-back").addEventListener("click", () => {
+  setRescue(null);
   if (current) renderFire(current.route, current.state);
+  announce(fullMessage(), false);
 });
+document.getElementById("beacon").addEventListener("click", toggleBeacon);
 
 // 화면이 다시 보일 때 화재 중이면 화면 켜짐 유지를 다시 요청 (탭을 바꾸면 자동 해제되기 때문)
 document.addEventListener("visibilitychange", () => {
