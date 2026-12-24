@@ -58,6 +58,8 @@ public class AdminPanel : MonoBehaviour
             GUILayout.Label("시나리오 없음 (scenarios.json 확인)");
         }
 
+        DrawSpread();
+
         GUILayout.Space(6);
         if (GUILayout.Button("리셋 (평상시)", GUILayout.Height(30)))
             StartCoroutine(Post("/event/reset", "{}"));
@@ -72,6 +74,37 @@ public class AdminPanel : MonoBehaviour
         GUILayout.EndVertical();
         GUILayout.EndArea();
     }
+
+    // ---------- 연기 확산 시뮬레이션 (3단계) ----------
+    [Header("연기 확산 (데모)")]
+    [Tooltip("연기가 퍼지는 속도 m/s (복도 기준)")]
+    public float smokeSpeed = 0.5f;
+    [Tooltip("1 = 실제 시간, 5 = 5배 빠르게")]
+    public float timeScale = 2f;
+
+    void DrawSpread()
+    {
+        GUILayout.Space(6);
+        SpreadData sp = live != null && live.Latest != null && live.Latest.state != null ? live.Latest.state.spread : null;
+        int smoke = live != null && live.Latest != null && live.Latest.state.smoke_edges != null ? live.Latest.state.smoke_edges.Length : 0;
+        string status = sp == null ? "연기 확산: -"
+            : $"연기 확산: {(sp.on ? "진행 중" : "멈춤")} · {sp.sim_t:0}초 · 연기 통로 {smoke}개";
+        GUILayout.Label(status);
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button(sp != null && sp.on ? "확산 멈춤" : $"확산 시작 (x{timeScale:0})", GUILayout.Height(28)))
+        {
+            bool on = !(sp != null && sp.on);
+            string json = $"{{\"on\":{(on ? "true" : "false")},\"speed_mps\":{F(smokeSpeed)},\"time_scale\":{F(timeScale)}}}";
+            StartCoroutine(Post("/event/spread", json));
+        }
+        if (GUILayout.Button("+10초", GUILayout.Height(28), GUILayout.Width(70)))
+            StartCoroutine(Post("/event/spread/step", "{\"seconds\":10}"));
+        GUILayout.EndHorizontal();
+    }
+
+    // 소수점을 항상 '.' 으로 (한국어 Windows 설정과 상관없이 JSON 숫자 형식)
+    static string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // ---------- 층 보기: 전체 / 2F / 3F ----------
     void DrawFloorSelector()

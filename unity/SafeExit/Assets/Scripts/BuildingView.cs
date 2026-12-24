@@ -247,6 +247,7 @@ public class BuildingView : MonoBehaviour
     public static readonly Color RouteColor = new Color(0.1f, 0.8f, 0.3f);
     public static readonly Color BlockedColor = new Color(0.9f, 0.15f, 0.15f);
     public static readonly Color FireColor = new Color(1f, 0.35f, 0.05f);
+    public static readonly Color SmokeColor = new Color(0.45f, 0.45f, 0.5f);   // 연기로 막힌 통로 = 짙은 회색
     public static readonly Color HelpColor = new Color(0.65f, 0.25f, 0.95f);   // 구조 요청 위치 = 보라
 
     // 구조 요청이 온 위치를 보라색으로 크게 (요약을 받을 때마다 SummaryPanel 이 부른다).
@@ -261,7 +262,11 @@ public class BuildingView : MonoBehaviour
             bool help = ids != null && ids.Contains(node.id);
             if (help) go.GetComponent<Renderer>().material.color = HelpColor;
             float baseSize = nodeSize * (node.type == "door_front" ? 0.35f : node.type == "room" ? 0.6f : 1f);
-            go.transform.localScale = Vector3.one * (help ? baseSize * 1.8f : baseSize);
+            float grow = help ? 1.8f : 1f;
+            go.transform.localScale = Vector3.one * baseSize * grow;
+            // 이름표는 구의 자식이라 구와 같이 커진다 → 반대로 줄여서 글자 크기는 그대로
+            Transform label = go.transform.Find("Label");
+            if (label != null) label.localScale = Vector3.one / grow;
         }
     }
 
@@ -271,15 +276,21 @@ public class BuildingView : MonoBehaviour
         if (Data == null) return;   // 아직 건물을 못 그렸으면 무시
 
         var blocked = new HashSet<string>(state.blocked_edges ?? new string[0]);
+        // 연기로만 막힌 통로 (불이 직접 막은 통로는 빨강 그대로)
+        var fireBlocked = new HashSet<string>();
+        if (state.fires != null) foreach (FireData f in state.fires) if (f.block_edges != null) fireBlocked.UnionWith(f.block_edges);
+        var smokeOnly = new HashSet<string>(state.smoke_edges ?? new string[0]);
+        smokeOnly.ExceptWith(fireBlocked);
         var onRoute = new HashSet<string>(route.reachable && route.edges != null ? route.edges : new string[0]);
         var fireNodes = new HashSet<string>();
         if (state.fires != null) foreach (FireData f in state.fires) fireNodes.Add(f.node_id);
 
-        // 1) 통로: 차단 = 빨강, 대피 경로 = 초록, 나머지 = 회색
+        // 1) 통로: 불·관리자 차단 = 빨강, 연기로 막힘 = 짙은 회색, 대피 경로 = 초록, 나머지 = 회색
         foreach (var pair in edgeLines)
         {
             LineRenderer lr = pair.Value;
-            if (blocked.Contains(pair.Key)) { lr.material.color = BlockedColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
+            if (smokeOnly.Contains(pair.Key)) { lr.material.color = SmokeColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
+            else if (blocked.Contains(pair.Key)) { lr.material.color = BlockedColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
             else if (onRoute.Contains(pair.Key)) { lr.material.color = RouteColor; lr.startWidth = lr.endWidth = edgeWidth * 1.6f; }
             else { lr.material.color = EdgeColor; lr.startWidth = lr.endWidth = edgeWidth; }
         }

@@ -101,6 +101,8 @@ public class SummaryPanel : MonoBehaviour
 
         // 1) 상태
         GUILayout.Label(s.emergency ? "상태: 화재 발생" : "상태: 평상시", s.emergency ? red : normal);
+        if (s.spread != null && (s.spread.on || s.spread.sim_t > 0))
+            GUILayout.Label($"연기 확산 {(s.spread.on ? "진행 중" : "멈춤")} · 불난 뒤 {s.spread.sim_t:0}초", red);
 
         // 2) 화재 위치
         GUILayout.Space(4);
@@ -114,9 +116,17 @@ public class SummaryPanel : MonoBehaviour
         // 3) 막힌 통로
         GUILayout.Space(4);
         GUILayout.Label("막힌 통로", title);
+        // 불·관리자가 막은 통로는 하나씩, 연기로 막힌 통로는 개수만 (확산되면 너무 길어지므로)
+        int smokeCount = s.smoke_edges != null ? s.smoke_edges.Length : 0;
         if (s.blocked_edges != null && s.blocked_edges.Length > 0)
+        {
             foreach (string e in s.blocked_edges)
+            {
+                if (s.smoke_edges != null && System.Array.IndexOf(s.smoke_edges, e) >= 0) continue;
                 GUILayout.Label("• " + (building != null ? building.EdgeLabel(e) : e), normal);
+            }
+            if (smokeCount > 0) GUILayout.Label($"• 연기로 막힌 통로 {smokeCount}개 (3D 화면의 회색 선)", red);
+        }
         else
             GUILayout.Label("없음", normal);
 

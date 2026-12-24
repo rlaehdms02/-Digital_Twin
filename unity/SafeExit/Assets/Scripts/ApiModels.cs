@@ -105,12 +105,25 @@ public class FireData
     public string time;
 }
 
+// 연기 확산 시뮬레이션 상태 (3단계)
+[Serializable]
+public class SpreadData
+{
+    public bool on;            // 확산이 켜져 있는지
+    public float sim_t;        // 시뮬레이션 경과 시간 (초)
+    public float speed_mps;    // 연기 속도 (m/s)
+    public float time_scale;   // 1 = 실제 시간, 5 = 5배 빠르게
+}
+
 [Serializable]
 public class StateData
 {
-    public string[] blocked_edges;
+    public string[] blocked_edges;   // 불·관리자 차단 + 연기로 막힌 통로 전부
+    public string[] smoke_edges;     // 그중 연기로 막힌 통로
+    public string[] smoke_nodes;     // 연기가 도착한 위치
     public FireData[] fires;
     public bool emergency;
+    public SpreadData spread;
 }
 
 // ---------- 관리자·구조대 요약 (GET /summary) ----------
@@ -161,6 +174,8 @@ public class SummaryData
     public bool emergency;
     public FireSummary[] fires;
     public string[] blocked_edges;
+    public string[] smoke_edges;      // 연기로 막힌 통로
+    public SpreadData spread;         // 연기 확산 상태
     public NodeSummary[] nodes;
     public string[] trapped;          // 출구로 갈 수 없는 위치 (구조 우선)
     public ExitSummary[] exits;
