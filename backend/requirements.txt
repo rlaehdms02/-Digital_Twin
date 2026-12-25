@@ -4,3 +4,4 @@ networkx
 pytest
 httpx
 qrcode[pil]
+ezdxf
