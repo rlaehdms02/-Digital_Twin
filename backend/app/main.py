@@ -60,6 +60,7 @@ class SpreadRequest(BaseModel):
     speed_mps: float = Field(default=0.5, gt=0, le=5)      # 연기가 퍼지는 속도 (m/s)
     time_scale: float = Field(default=1.0, gt=0, le=60)    # 1 = 실제 시간, 5 = 5배 빠르게
     door_factor: float = Field(default=4.0, ge=1, le=20)   # 문을 지날 때 몇 배 느려지는지
+    fire_speed_mps: float = Field(default=0.1, ge=0, le=5) # 불이 번지는 속도 (m/s, 0 = 불은 안 번지고 연기만)
 
 
 class SpreadStep(BaseModel):
@@ -130,6 +131,11 @@ def make_summary() -> dict:
         "fires": [
             {"node_id": f["node_id"], "name": building["nodes"][f["node_id"]]["name"], "time": f["time"]}
             for f in state.fires
+        ],
+        # 불이 번져서 붙은 곳 (먼저 붙은 순서, sim_t = 시뮬레이션 시계로 몇 초에 붙었는지)
+        "fire_spread": [
+            {"node_id": n, "name": building["nodes"][n]["name"], "sim_t": round(t, 1)}
+            for n, t in sorted(state.fire_arrival.items(), key=lambda x: x[1])
         ],
         "blocked_edges": sorted(state.all_blocked()),
         "smoke_edges": sorted(state.smoke_only()),
@@ -251,13 +257,13 @@ async def reset():
     return state.to_dict()
 
 
-# ---------- 연기 확산 시뮬레이션 (3단계, 관리자 토큰 필요) ----------
+# ---------- 연기 확산 + 불 번짐 시뮬레이션 (3·4단계, 관리자 토큰 필요) ----------
 SPREAD_TICK_S = 1.0      # 실제 시간으로 몇 초마다 한 번 계산할지
 spread_task: asyncio.Task | None = None
 
 
 async def spread_loop():
-    """확산이 켜져 있는 동안 1초마다 시계를 돌리고, 막힌 통로가 바뀌면 모두에게 알린다"""
+    """확산이 켜져 있는 동안 1초마다 시계를 돌리고, 막힌 통로나 불꽃 자리가 바뀌면 모두에게 알린다"""
     while state.spread_on:
         await asyncio.sleep(SPREAD_TICK_S)
         if not state.spread_on:
@@ -276,9 +282,10 @@ def stop_spread_task():
 
 @app.post("/event/spread", dependencies=[Depends(require_admin)])
 async def set_spread(req: SpreadRequest):
-    """연기 확산 켜기/끄기. 끄면 연기는 그 자리에 멈춘다 (리셋하면 사라짐)"""
+    """연기 확산과 불 번짐 켜기/끄기. 끄면 연기와 불은 그 자리에 멈춘다 (리셋하면 사라짐)"""
     global spread_task
     state.speed_mps, state.time_scale, state.door_factor = req.speed_mps, req.time_scale, req.door_factor
+    state.fire_speed_mps = req.fire_speed_mps
     if req.on:
         state.spread_on = True
         if spread_task is None or spread_task.done():

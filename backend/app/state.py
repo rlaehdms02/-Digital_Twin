@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from app import spread
+from app import fire_spread, spread
 
 
 class EmergencyState:
@@ -21,6 +21,11 @@ class EmergencyState:
         self.time_scale: float = 1.0               # 1 = 실제 시간, 5 = 5배 빠르게 (데모용)
         self.smoke_edges: set[str] = set()         # 연기로 막힌 통로 (불·관리자가 막은 통로와 겹칠 수 있음)
         self.smoke_nodes: set[str] = set()         # 연기가 도착한 위치
+        # 불 번짐 (4단계): 연기와 같은 시계로 움직이지만 훨씬 느리다
+        self.fire_speed_mps: float = fire_spread.DEFAULT_FIRE_SPEED_MPS
+        self.fire_arrival: dict[str, float] = {}   # 불이 '번져서' 붙은 위치 → 붙은 시각(초). 처음 불난 곳은 빼고
+        self.fire_edges: set[str] = set()          # 번진 불로 막힌 통로
+        self.fire_points: list[dict] = []          # 3D 화면에 불꽃을 그릴 자리
 
     def block(self, edge_id: str):
         self.blocked_edges.add(edge_id)
@@ -39,15 +44,17 @@ class EmergencyState:
             self.block(edge_id)
 
     def all_blocked(self) -> set[str]:
-        """경로 계산에 쓰는 막힌 통로 = 불·관리자가 막은 통로 + 연기로 막힌 통로"""
-        return self.blocked_edges | self.smoke_edges
+        """경로 계산에 쓰는 막힌 통로 = 불·관리자가 막은 통로 + 연기로 막힌 통로 + 번진 불로 막힌 통로"""
+        return self.blocked_edges | self.smoke_edges | self.fire_edges
 
-    # ---------- 연기 확산 ----------
+    # ---------- 연기 확산 + 불 번짐 ----------
     def update_smoke(self, building: dict) -> bool:
-        """지금 시뮬레이션 시각 기준으로 연기 위치를 다시 계산한다. 막힌 통로가 바뀌었으면 True"""
+        """지금 시뮬레이션 시각 기준으로 연기와 불의 위치를 다시 계산한다.
+        막힌 통로나 불꽃 자리가 바뀌었으면 True (→ 모두에게 다시 보낸다)"""
         if not self.fires:
-            changed = bool(self.smoke_edges)
+            changed = bool(self.smoke_edges or self.fire_edges or self.fire_points)
             self.smoke_edges, self.smoke_nodes = set(), set()
+            self.fire_arrival, self.fire_edges, self.fire_points = {}, set(), []
             return changed
         sources: dict[str, float] = {}
         for f in self.fires:
@@ -57,14 +64,26 @@ class EmergencyState:
         self.smoke_nodes = {n for n, t in arrival.items() if t <= self.sim_t}
         changed = edges != self.smoke_edges
         self.smoke_edges = edges
+        return self.update_fire(building, sources) or changed
+
+    def update_fire(self, building: dict, sources: dict[str, float]) -> bool:
+        """불이 어디까지 번졌는지 다시 계산한다. 바뀌었으면 True"""
+        arrival = fire_spread.fire_arrival(building, sources, self.fire_speed_mps, self.door_factor, self.blocked_edges)
+        edges = fire_spread.fire_edges_at(building, arrival, sources, self.sim_t, self.fire_speed_mps,
+                                          self.door_factor, self.blocked_edges)
+        points = fire_spread.fire_points_at(building, arrival, sources, self.sim_t, self.fire_speed_mps,
+                                            self.door_factor, self.blocked_edges)
+        changed = edges != self.fire_edges or points != self.fire_points
+        self.fire_arrival = {n: t for n, t in arrival.items() if t <= self.sim_t and n not in sources}
+        self.fire_edges, self.fire_points = edges, points
         return changed
 
     def smoke_only(self) -> set[str]:
-        """화면 표시용: 연기 때문에 '새로' 막힌 통로 (불·관리자가 이미 막은 통로는 뺀다)"""
-        return self.smoke_edges - self.blocked_edges
+        """화면 표시용: 연기 때문에 '새로' 막힌 통로 (불·관리자가 막은 통로와 불이 번진 통로는 뺀다 → 빨강으로 그린다)"""
+        return self.smoke_edges - self.blocked_edges - self.fire_edges
 
     def advance(self, building: dict, seconds: float) -> bool:
-        """시뮬레이션 시계를 seconds 초 앞으로 돌리고 연기를 다시 계산한다"""
+        """시뮬레이션 시계를 seconds 초 앞으로 돌리고 연기와 불을 다시 계산한다"""
         self.sim_t += seconds
         return self.update_smoke(building)
 
@@ -73,7 +92,7 @@ class EmergencyState:
         불난 바로 그 자리(예: 불난 방 안)에 있는 사람은 그 불 때문에 막힌 통로로도 빠져나갈 수 있다.
         (막혔다고 그 자리에 머무는 게 더 위험하기 때문. 방 안 화재에만 쓴다 → main.route_for)"""
         escape = {e for f in self.fires if f["node_id"] == node_id for e in f["block_edges"]}
-        return (self.blocked_edges - escape) | self.smoke_edges   # 연기로 막힌 통로는 예외 없음
+        return (self.blocked_edges - escape) | self.smoke_edges | self.fire_edges   # 연기·번진 불은 예외 없음
 
     def add_help(self, node_id: str, reason: str, sound: bool = False):
         """구조 요청: 같은 위치에서 다시 보내면 내용만 바꾸고 처음 요청 시각은 유지한다."""
@@ -99,7 +118,10 @@ class EmergencyState:
             "blocked_edges": sorted(self.all_blocked()),   # 불·관리자 차단 + 연기 (화면은 이것만 봐도 된다)
             "smoke_edges": sorted(self.smoke_only()),      # 그중 연기 때문에 새로 막힌 통로 (회색으로 그릴 때)
             "smoke_nodes": sorted(self.smoke_nodes),
-            "fires": self.fires,
+            "fires": self.fires,                           # 처음 불난 곳
+            "fire_nodes": sorted(self.fire_arrival),       # 불이 번져서 붙은 위치
+            "fire_edges": sorted(self.fire_edges),         # 번진 불로 막힌 통로
+            "fire_points": self.fire_points,               # 불꽃을 그릴 자리 [{id, x, y, level}]
             "emergency": bool(self.fires or self.all_blocked()),
             "spread": {
                 "on": self.spread_on,
