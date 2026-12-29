@@ -5,7 +5,8 @@ using UnityEngine;
 using UnityEngine.Networking;
 
 // 관제 화면 오른쪽 위: 관리자·구조대용 요약
-//  · 화재 위치 / 불이 번진 곳 / 막힌 통로 / 고립 위치(구조 우선) / 출구별 대피 가능 위치
+//  · 화재 위치 / 불이 번진 곳 / 고립 위치(구조 우선) / 구조 요청 / 막힌 통로 / 출구별 대피 가능 위치
+//  · 불이 많이 번져도 구조에 필요한 고립 위치가 먼저 보이도록 막힌 통로보다 위에 둔다
 // 실시간 메시지가 올 때마다(LiveClient.Version 이 바뀔 때마다) 서버의 GET /summary 를 다시 받아 온다.
 public class SummaryPanel : MonoBehaviour
 {
@@ -20,6 +21,9 @@ public class SummaryPanel : MonoBehaviour
     int seenVersion = -1;
     bool loading;
     GUIStyle title, red, normal;
+    const int MaxBlockedLines = 4;   // 막힌 통로는 이만큼만 이름을 보여 준다
+    Vector2 scroll;
+    float contentHeight = 400f;
 
     void Start()
     {
@@ -85,7 +89,8 @@ public class SummaryPanel : MonoBehaviour
         float width = 300f;
         float x = Screen.width / scale - width - 10f;
 
-        GUILayout.BeginArea(new Rect(x, 10, width, 700));
+        float areaHeight = Screen.height / scale - 20f;
+        GUILayout.BeginArea(new Rect(x, 10, width, areaHeight));
         GUILayout.BeginVertical("box");
         GUILayout.Label("관리자·구조대 요약", title);
 
@@ -98,6 +103,10 @@ public class SummaryPanel : MonoBehaviour
         }
 
         SummaryData s = summary;
+
+        // 내용이 화면보다 길면 스크롤 막대가 생긴다 (아래 40 = 제목 줄과 테두리)
+        scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(Mathf.Min(contentHeight + 8f, areaHeight - 40f)));
+        GUILayout.BeginVertical();
 
         // 1) 상태
         GUILayout.Label(s.emergency ? "상태: 화재 발생" : "상태: 평상시", s.emergency ? red : normal);
@@ -122,41 +131,21 @@ public class SummaryPanel : MonoBehaviour
             GUILayout.Label("→ 번진 곳: " + string.Join(", ", spreadTo), red);
         }
 
-        // 3) 막힌 통로
-        GUILayout.Space(4);
-        GUILayout.Label("막힌 통로", title);
-        // 불·관리자가 막은 통로는 하나씩, 연기로 막힌 통로는 개수만 (확산되면 너무 길어지므로)
-        int smokeCount = s.smoke_edges != null ? s.smoke_edges.Length : 0;
-        if (s.blocked_edges != null && s.blocked_edges.Length > 0)
-        {
-            foreach (string e in s.blocked_edges)
-            {
-                if (s.smoke_edges != null && System.Array.IndexOf(s.smoke_edges, e) >= 0) continue;
-                GUILayout.Label("• " + (building != null ? building.EdgeLabel(e) : e), normal);
-            }
-            if (smokeCount > 0) GUILayout.Label($"• 연기로 막힌 통로 {smokeCount}개 (3D 화면의 회색 선)", red);
-        }
-        else
-            GUILayout.Label("없음", normal);
-
-        // 4) 고립 위치 (출구로 갈 수 없음 → 구조대가 먼저 갈 곳)
+        // 3) 고립 위치 (출구로 갈 수 없음 → 구조대가 먼저 갈 곳)
         GUILayout.Space(4);
         if (s.trapped != null && s.trapped.Length > 0)
         {
             GUILayout.Label("[!] 고립 위치 (구조 우선)", title);
-            foreach (string id in s.trapped)
-            {
-                if (IsPassThrough(id)) continue;
-                NodeSummary n = s.nodes.FirstOrDefault(v => v.id == id);
-                GUILayout.Label(n != null ? $"• {n.floor} {BuildingView.ShortName(n.name)}" : $"• {Name(id)}", red);
-            }
+            // 층마다 한 문단으로 이어서 쓴다: "2F: 사무실, C강의장, …"
+            foreach (var floor in s.nodes.Where(n => s.trapped.Contains(n.id) && !IsPassThrough(n.id)).GroupBy(n => n.floor))
+                GUILayout.Label($"{floor.Key}: " + string.Join(", ", floor.Select(n => BuildingView.ShortName(n.name))), red);
         }
         else
         {
             GUILayout.Label("고립 위치 없음", title);
         }
 
-        // 4-1) 폰에서 온 구조 요청 (먼저 요청한 순서)
+        // 4) 폰에서 온 구조 요청 (먼저 요청한 순서)
         if (s.help != null && s.help.Length > 0)
         {
             GUILayout.Space(4);
@@ -169,7 +158,24 @@ public class SummaryPanel : MonoBehaviour
             }
         }
 
-        // 5) 출구 상태
+        // 5) 막힌 통로
+        GUILayout.Space(4);
+        GUILayout.Label("막힌 통로", title);
+        // 불·관리자가 막은 통로는 MaxBlockedLines 개까지만, 연기로 막힌 통로는 개수만 (확산되면 너무 길어지므로)
+        int smokeCount = s.smoke_edges != null ? s.smoke_edges.Length : 0;
+        if (s.blocked_edges != null && s.blocked_edges.Length > 0)
+        {
+            string[] byFire = s.blocked_edges.Where(e => s.smoke_edges == null || !s.smoke_edges.Contains(e)).ToArray();
+            foreach (string e in byFire.Take(MaxBlockedLines))
+                GUILayout.Label("• " + (building != null ? building.EdgeLabel(e) : e), normal);
+            if (byFire.Length > MaxBlockedLines)
+                GUILayout.Label($"• 외 {byFire.Length - MaxBlockedLines}개 (3D 화면의 빨간 선)", normal);
+            if (smokeCount > 0) GUILayout.Label($"• 연기로 막힌 통로 {smokeCount}개 (3D 화면의 회색 선)", red);
+        }
+        else
+            GUILayout.Label("없음", normal);
+
+        // 6) 출구 상태
         GUILayout.Space(4);
         GUILayout.Label("출구 상태", title);
         int total = s.nodes != null ? s.nodes.Count(n => !IsPassThrough(n.id)) : 0;
@@ -185,6 +191,10 @@ public class SummaryPanel : MonoBehaviour
                 GUILayout.Label($"{exitName}: {count}곳에서 대피 가능 (전체 {total}곳)", normal);
         }
 
+        GUILayout.EndVertical();
+        // 내용의 실제 높이를 재 두었다가 다음 프레임의 창 높이로 쓴다
+        if (Event.current.type == EventType.Repaint) contentHeight = GUILayoutUtility.GetLastRect().height;
+        GUILayout.EndScrollView();
         GUILayout.EndVertical();
         GUILayout.EndArea();
     }

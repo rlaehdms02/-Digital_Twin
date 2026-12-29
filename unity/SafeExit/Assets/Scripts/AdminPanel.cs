@@ -73,6 +73,97 @@ public class AdminPanel : MonoBehaviour
 
         GUILayout.EndVertical();
         GUILayout.EndArea();
+
+        DrawDetection(scale);
+    }
+
+    // ---------- AI 화재 감지 알림 (화면 위 가운데) ----------
+    // tools/fire_detect.py 가 영상에서 불을 찾으면 서버를 거쳐 여기에 뜬다
+    readonly HashSet<string> closedAlerts = new HashSet<string>();   // '닫기'를 누른 알림
+    string shotId = "";      // 지금 사진을 받아 온(받는 중인) 감지 id
+    Texture2D shot;
+    GUIStyle alertTitle, alertText;
+
+    DetectionData CurrentAlert()
+    {
+        if (live == null || live.Latest == null || live.Latest.state == null) return null;
+        DetectionData[] all = live.Latest.state.detections;
+        if (all == null) return null;
+        for (int i = all.Length - 1; i >= 0; i--)   // 가장 최근 것부터
+            if (all[i].status != "dismissed" && !closedAlerts.Contains(all[i].id)) return all[i];
+        return null;
+    }
+
+    void Update()
+    {
+        DetectionData d = CurrentAlert();
+        string id = d != null ? d.id : "";
+        if (id == shotId) return;
+        shotId = id;
+        if (shot != null) Destroy(shot);
+        shot = null;
+        if (id != "") StartCoroutine(LoadShot(id));
+    }
+
+    void DrawDetection(float scale)
+    {
+        DetectionData d = CurrentAlert();
+        if (d == null) return;
+        if (alertTitle == null)
+        {
+            alertTitle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, fontSize = 17 };
+            alertTitle.normal.textColor = new Color(1f, 0.4f, 0.3f);
+            alertText = new GUIStyle(GUI.skin.label) { wordWrap = true };
+        }
+
+        // 왼쪽 패널(330)과 오른쪽 요약(310) 사이의 가운데
+        const float width = 300f;
+        float x = 330f + Mathf.Max(0f, (Screen.width / scale - 330f - 310f - width) / 2f);
+        GUILayout.BeginArea(new Rect(x, 10, width, 480));
+        GUILayout.BeginVertical("box");
+        GUILayout.Label("[!] AI 화재 감지", alertTitle);
+        GUILayout.Label($"{d.camera_id} · {d.camera_name}", alertText);
+        GUILayout.Label($"{(d.kind == "smoke" ? "연기" : "불")} · 확률 {d.confidence * 100f:0}%", alertText);
+        if (shot != null)
+        {
+            float h = Mathf.Min(220f, (width - 16f) * shot.height / shot.width);
+            GUI.DrawTexture(GUILayoutUtility.GetRect(width - 16f, h), shot, ScaleMode.ScaleToFit);
+        }
+
+        bool pending = d.status == "pending";
+        GUILayout.Label(pending ? "영상을 보고 화재인지 확인해 주세요." : "화재로 등록했습니다.", alertText);
+        GUILayout.BeginHorizontal();
+        if (pending)
+        {
+            if (GUILayout.Button("화재로 확정", GUILayout.Height(32)))
+                StartCoroutine(Post($"/event/detection/{d.id}/confirm", "{}"));
+            if (GUILayout.Button("오탐", GUILayout.Height(32)))
+                StartCoroutine(Post($"/event/detection/{d.id}/dismiss", "{}"));
+        }
+        else
+        {
+            if (GUILayout.Button("오탐 (화재 취소)", GUILayout.Height(32)))
+                StartCoroutine(Post($"/event/detection/{d.id}/dismiss", "{}"));
+            if (GUILayout.Button("닫기", GUILayout.Height(32), GUILayout.Width(70)))
+                closedAlerts.Add(d.id);
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.EndVertical();
+        GUILayout.EndArea();
+    }
+
+    // 감지한 장면 사진 (관리자 토큰이 있어야 받을 수 있다)
+    IEnumerator LoadShot(string id)
+    {
+        using (UnityWebRequest req = UnityWebRequestTexture.GetTexture($"{serverUrl}/event/detection/{id}/image"))
+        {
+            if (!string.IsNullOrEmpty(adminToken)) req.SetRequestHeader("X-Admin-Token", adminToken);
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;   // 사진이 없어도 알림은 보인다
+            Texture2D tex = DownloadHandlerTexture.GetContent(req);
+            if (id == shotId) shot = tex;
+            else Destroy(tex);   // 받는 사이에 다른 알림으로 바뀜
+        }
     }
 
     // ---------- 연기 확산 + 불 번짐 시뮬레이션 (3·4단계) ----------

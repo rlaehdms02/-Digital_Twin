@@ -125,6 +125,20 @@ public class SpreadData
     public float time_scale;   // 1 = 실제 시간, 5 = 5배 빠르게
 }
 
+// AI 화재 감지 기록 (가상 CCTV 영상에서 불을 찾은 결과)
+[Serializable]
+public class DetectionData
+{
+    public string id;
+    public string camera_id;     // "CAM-01"
+    public string camera_name;   // "위쪽 복도 CCTV (사무실 앞)"
+    public string node_id;       // 카메라가 보고 있는 위치
+    public string status;        // "pending" = 확인 대기, "confirmed" = 화재 등록됨, "dismissed" = 오탐
+    public string kind;          // "fire" = 불, "smoke" = 연기
+    public float confidence;     // 0 ~ 1
+    public string time;
+}
+
 [Serializable]
 public class StateData
 {
@@ -136,6 +150,7 @@ public class StateData
     public string[] fire_edges;      // 번진 불로 막힌 통로
     public FirePointData[] fire_points;   // 번진 불꽃을 그릴 자리
     public bool emergency;
+    public DetectionData[] detections;    // AI 화재 감지 기록
     public SpreadData spread;
 }
 
