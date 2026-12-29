@@ -32,7 +32,7 @@ unity/       Unity 6 관제 프로젝트 (unity/SafeExit)
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest                      # 49 passed
+pytest                      # 114 passed (AI 패키지를 안 깔았으면 2개는 skipped)
 SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 - 폰 뷰어: `http://<PC IP>:8000/app/?t=<QR 토큰>`
@@ -47,6 +47,16 @@ SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ### 환경변수
 - `SAFEEXIT_ADMIN_TOKEN`: `/event/*` 관리자 API 토큰 (`X-Admin-Token` 헤더). **커밋 금지**
+
+### AI 화재 감지 데모 (가상 CCTV)
+영상 파일에서 YOLOv8 모델이 불을 찾으면 관제 화면에 화재가 뜬다. 실제 CCTV·센서와 연결하지 않으며, 공식 화재 감지기를 대신하지 않는다.
+```bash
+pip install -r tools/requirements-ai.txt
+python tools/fire_detect.py tools/out/ai/fire.mp4 --camera CAM-01             # 감지하면 바로 화재로 등록
+python tools/fire_detect.py tools/out/ai/fire.mp4 --camera CAM-01 --confirm   # 관제실이 확인 버튼을 눌러야 등록
+```
+- 카메라 목록: `data/buildings/kh/2F/cameras.json`
+- 모델: [StandardL/FireYolov8.NET](https://github.com/StandardL/FireYolov8.NET)의 `FireDetect.onnx` (**AGPL-3.0**). 저장소에 넣지 않고 `tools/out/ai/fire_yolov8.onnx`로 받아서 쓴다
 
 ## 주요 기능
 - 가장 가까운 안전 출구 경로 + 안내 문장 ("직진 12m 후 좌회전")
@@ -65,8 +75,9 @@ SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 | GET | `/route/{node_id}` | 안전 출구 경로 (`?to=` 길찾기) |
 | GET | `/summary` | 관리자·구조대 요약 |
 | POST | `/event/fire`, `/event/block`, `/event/unblock`, `/event/reset` | 🔒 관리자 |
+| POST | `/event/detection`, `/event/detection/{id}/confirm`, `/event/detection/{id}/dismiss` | 🔒 AI 화재 감지 알림, 확정, 오탐 취소 |
 | WS | `/ws/{node_id}` | 실시간 경로·화재 알림 |
 
 ## 로드맵
 - 실제 파노라마 촬영, QR 부착
-- 센서·BLE·화재 감지 AI 연동 (MVP 이후)
+- 실제 CCTV·센서·BLE 연동 (MVP 이후)

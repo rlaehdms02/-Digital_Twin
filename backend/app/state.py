@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import uuid4
 
 from app import fire_spread, spread
 
@@ -13,6 +14,9 @@ class EmergencyState:
         self.blocked_edges: set[str] = set()
         self.fires: list[dict] = []
         self.help_requests: dict[str, dict] = {}   # 위치 id → 구조 요청 (폰에서 보냄)
+        # AI 화재 감지 (5단계): 가상 CCTV 영상에서 불을 찾은 기록. 사진은 관리자만 볼 수 있어 따로 둔다
+        self.detections: list[dict] = []
+        self.detection_images: dict[str, bytes] = {}
         # 연기 확산 시뮬레이션 (3단계)
         self.sim_t: float = 0.0                    # 시뮬레이션 시계 (초). 확산이 켜져 있을 때만 흐른다
         self.spread_on: bool = False
@@ -42,6 +46,54 @@ class EmergencyState:
         })
         for edge_id in block_edges:
             self.block(edge_id)
+
+    # ---------- AI 화재 감지 ----------
+    def find_detection(self, detection_id: str) -> dict | None:
+        return next((d for d in self.detections if d["id"] == detection_id), None)
+
+    def add_detection(self, camera: dict, kind: str, confidence: float, image: bytes | None) -> dict:
+        """감지 기록을 남긴다. 같은 카메라의 감지가 아직 처리 중이면 새로 만들지 않고 확률·사진만 갱신한다"""
+        d = next((d for d in self.detections
+                  if d["camera_id"] == camera["id"] and d["status"] != "dismissed"), None)
+        if d is None:
+            d = {
+                "id": uuid4().hex[:12],
+                "camera_id": camera["id"],
+                "camera_name": camera["name"],
+                "node_id": camera["node_id"],
+                "status": "pending",               # pending(확인 대기) → confirmed(화재 등록) / dismissed(오탐)
+                "time": datetime.now().isoformat(timespec="seconds"),
+            }
+            self.detections.append(d)
+        d["kind"], d["confidence"] = kind, round(confidence, 3)
+        if image:
+            self.detection_images[d["id"]] = image
+        return d
+
+    def confirm_detection(self, d: dict, block_edges: list[str]):
+        """감지를 화재로 등록한다. 그 위치에 이미 불이 있으면 화재를 또 만들지 않는다"""
+        if d["status"] == "confirmed":
+            return
+        d["status"] = "confirmed"
+        if not self.is_fire_at(d["node_id"]):
+            # 이 감지 때문에 '새로' 막은 통로를 기억해 둔다 → 오탐 취소 때 관리자가 막아 둔 통로는 건드리지 않게
+            new_edges = [e for e in block_edges if e not in self.blocked_edges]
+            self.add_fire(d["node_id"], block_edges)
+            self.fires[-1].update(detection_id=d["id"], new_edges=new_edges)
+
+    def dismiss_detection(self, d: dict):
+        """오탐 처리. 이 감지로 등록한 화재가 있으면 취소하고, 그 화재만 막던 통로를 다시 연다"""
+        d["status"] = "dismissed"
+        fire = next((f for f in self.fires if f.get("detection_id") == d["id"]), None)
+        if fire is None:
+            return
+        self.fires.remove(fire)
+        still = {e for f in self.fires for e in f["block_edges"]}
+        for edge_id in fire["new_edges"]:
+            if edge_id not in still:
+                self.unblock(edge_id)
+        if not self.fires:
+            self.sim_t = 0.0                       # 불이 하나도 없으면 확산 시계도 처음으로
 
     def all_blocked(self) -> set[str]:
         """경로 계산에 쓰는 막힌 통로 = 불·관리자가 막은 통로 + 연기로 막힌 통로 + 번진 불로 막힌 통로"""
@@ -123,6 +175,7 @@ class EmergencyState:
             "fire_edges": sorted(self.fire_edges),         # 번진 불로 막힌 통로
             "fire_points": self.fire_points,               # 불꽃을 그릴 자리 [{id, x, y, level}]
             "emergency": bool(self.fires or self.all_blocked()),
+            "detections": self.detections,                 # AI 화재 감지 기록 (사진은 빼고)
             "spread": {
                 "on": self.spread_on,
                 "sim_t": round(self.sim_t, 1),

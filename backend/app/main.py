@@ -1,9 +1,10 @@
 import asyncio
+import base64
 import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -65,6 +66,14 @@ class SpreadRequest(BaseModel):
 
 class SpreadStep(BaseModel):
     seconds: float = Field(default=10, gt=0, le=600)       # 시뮬레이션 시계를 몇 초 앞으로 돌릴지
+
+
+class DetectionRequest(BaseModel):
+    camera_id: str
+    kind: Literal["fire", "smoke"] = "fire"
+    confidence: float = Field(ge=0, le=1)
+    auto: bool = True                                      # True: 바로 화재로 등록 / False: 관제실 확인을 기다림
+    image_b64: str | None = Field(default=None, max_length=600_000)   # 감지한 장면 (JPEG, base64)
 
 
 # ---------- 공통 함수 ----------
@@ -255,6 +264,76 @@ async def reset():
     state.reset()
     await notify_all()
     return state.to_dict()
+
+
+# ---------- AI 화재 감지 (5단계, 관리자 토큰 필요) ----------
+# tools/fire_detect.py 가 영상에서 불을 찾으면 여기로 알린다. 가상 CCTV 데모이고 실제 CCTV 연동은 아니다.
+def get_detection_or_404(detection_id: str) -> dict:
+    d = state.find_detection(detection_id)
+    if d is None:
+        raise HTTPException(status_code=404, detail="없는 감지 기록입니다 (리셋됐을 수 있음)")
+    return d
+
+
+@app.get("/cameras")
+def list_cameras():
+    return list(building["cameras"].values())
+
+
+@app.post("/event/detection", dependencies=[Depends(require_admin)])
+async def report_detection(req: DetectionRequest):
+    camera = building["cameras"].get(req.camera_id)
+    if camera is None:
+        known = ", ".join(building["cameras"]) or "없음 (SAFEEXIT_DATA=kh/2F 로 켰는지 확인)"
+        raise HTTPException(status_code=404, detail=f"카메라 {req.camera_id} 없음. 쓸 수 있는 카메라: {known}")
+    image = None
+    if req.image_b64:
+        try:
+            image = base64.b64decode(req.image_b64, validate=True)
+        except ValueError:   # base64 가 아닌 글자가 섞임
+            image = b""
+        if not image.startswith(b"\xff\xd8"):
+            raise HTTPException(status_code=422, detail="image_b64 는 JPEG 사진이어야 합니다")
+    d = state.add_detection(camera, req.kind, req.confidence, image)
+    if req.auto:
+        state.confirm_detection(d, camera["block_edges"])
+        state.update_smoke(building)
+    await notify_all()
+    return d
+
+
+@app.post("/event/detection/{detection_id}/confirm", dependencies=[Depends(require_admin)])
+async def confirm_detection(detection_id: str):
+    """관제실이 '화재로 확정'을 눌렀을 때"""
+    d = get_detection_or_404(detection_id)
+    if d["status"] == "dismissed":
+        raise HTTPException(status_code=409, detail="이미 오탐으로 처리한 감지입니다")
+    state.confirm_detection(d, building["cameras"][d["camera_id"]]["block_edges"])
+    state.update_smoke(building)
+    await notify_all()
+    return d
+
+
+@app.post("/event/detection/{detection_id}/dismiss", dependencies=[Depends(require_admin)])
+async def dismiss_detection(detection_id: str):
+    """관제실이 '오탐'을 눌렀을 때. 이 감지로 등록된 화재도 취소한다"""
+    d = get_detection_or_404(detection_id)
+    state.dismiss_detection(d)
+    if not state.fires:
+        stop_spread_task()
+    state.update_smoke(building)
+    await notify_all()
+    return d
+
+
+@app.get("/event/detection/{detection_id}/image", dependencies=[Depends(require_admin)])
+def detection_image(detection_id: str):
+    """감지한 장면 사진. 서버 주소가 인터넷에 열려 있을 수 있어 관리자만 볼 수 있다"""
+    get_detection_or_404(detection_id)
+    image = state.detection_images.get(detection_id)
+    if image is None:
+        raise HTTPException(status_code=404, detail="사진이 없습니다")
+    return Response(content=image, media_type="image/jpeg")
 
 
 # ---------- 연기 확산 + 불 번짐 시뮬레이션 (3·4단계, 관리자 토큰 필요) ----------

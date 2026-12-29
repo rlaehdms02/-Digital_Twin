@@ -1,0 +1,5 @@
+[
+  {"id": "CAM-01", "name": "위쪽 복도 CCTV (사무실 앞)", "node_id": "P2", "block_edges": ["E_P2_JOF"]},
+  {"id": "CAM-02", "name": "왼쪽 복도 CCTV (인포 옆)", "node_id": "P5", "block_edges": ["E_P5_P3"]},
+  {"id": "CAM-03", "name": "D강의장 CCTV", "node_id": "R_D", "block_edges": ["E_RD_JD", "E_JOF_JD", "E_JD_P1"]}
+]

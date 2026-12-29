@@ -35,8 +35,12 @@ def load_building(data_dir: Path | None = None) -> dict:
     # 방 배치 (Unity 에서 방 바닥·이름을 그리는 용도, 없으면 빈 목록)
     rooms = read_json(data_dir, "rooms.json") if (data_dir / "rooms.json").exists() else []
 
+    # 가상 CCTV 목록: 카메라 → 보고 있는 위치, 불이 나면 막을 통로 (AI 화재 감지용, 없으면 빈 목록)
+    cameras = read_json(data_dir, "cameras.json") if (data_dir / "cameras.json").exists() else []
+
     return {
         "scenarios": scenarios,
+        "cameras": {c["id"]: c for c in cameras},
         "rooms": rooms,
         "dataset": data_dir.relative_to(BUILDINGS_DIR).as_posix() if data_dir.is_relative_to(BUILDINGS_DIR) else str(data_dir),
         "nodes": {n["id"]: n for n in nodes},
