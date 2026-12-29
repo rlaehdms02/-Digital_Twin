@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 
 // 관제 화면 오른쪽 위: 관리자·구조대용 요약
-//  · 화재 위치 / 막힌 통로 / 고립 위치(구조 우선) / 출구별 대피 가능 위치
+//  · 화재 위치 / 불이 번진 곳 / 막힌 통로 / 고립 위치(구조 우선) / 출구별 대피 가능 위치
 // 실시간 메시지가 올 때마다(LiveClient.Version 이 바뀔 때마다) 서버의 GET /summary 를 다시 받아 온다.
 public class SummaryPanel : MonoBehaviour
 {
@@ -112,6 +112,15 @@ public class SummaryPanel : MonoBehaviour
                 GUILayout.Label($"• {BuildingView.ShortName(f.name)}  ({ShortTime(f.time)})", red);
         else
             GUILayout.Label("없음", normal);
+
+        // 2-1) 불이 번진 곳 (먼저 붙은 순서, 문 앞 점은 뺀다)
+        //      패널이 길어지지 않게 한 문단으로 이어서 쓴다
+        if (s.fire_spread != null && s.fire_spread.Any(f => !IsPassThrough(f.node_id)))
+        {
+            var spreadTo = s.fire_spread.Where(f => !IsPassThrough(f.node_id))
+                                        .Select(f => $"{BuildingView.ShortName(f.name)}({f.sim_t:0}초)");
+            GUILayout.Label("→ 번진 곳: " + string.Join(", ", spreadTo), red);
+        }
 
         // 3) 막힌 통로
         GUILayout.Space(4);

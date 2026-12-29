@@ -284,6 +284,9 @@ public class BuildingView : MonoBehaviour
         var onRoute = new HashSet<string>(route.reachable && route.edges != null ? route.edges : new string[0]);
         var fireNodes = new HashSet<string>();
         if (state.fires != null) foreach (FireData f in state.fires) fireNodes.Add(f.node_id);
+        // 불이 번져서 붙은 위치도 주황색으로 (불꽃은 아래 fire_points 로 그린다)
+        var burning = new HashSet<string>(fireNodes);
+        if (state.fire_nodes != null) burning.UnionWith(state.fire_nodes);
 
         // 1) 통로: 불·관리자 차단 = 빨강, 연기로 막힘 = 짙은 회색, 대피 경로 = 초록, 나머지 = 회색
         foreach (var pair in edgeLines)
@@ -299,7 +302,7 @@ public class BuildingView : MonoBehaviour
         foreach (NodeData node in Data.nodes)
         {
             Renderer r = nodeObjects[node.id].GetComponent<Renderer>();
-            if (fireNodes.Contains(node.id)) r.material.color = FireColor;
+            if (burning.Contains(node.id)) r.material.color = FireColor;
             else r.material.color = node.type == "exit" ? ExitColor : NodeColor;
         }
 
@@ -309,6 +312,10 @@ public class BuildingView : MonoBehaviour
             var firePositions = new Dictionary<string, Vector3>();
             foreach (string id in fireNodes)
                 if (nodeObjects.ContainsKey(id)) firePositions[id] = nodeObjects[id].transform.position;
+            // 번진 불꽃: 시간이 지날수록 서버가 자리를 더 많이 보내 준다
+            if (state.fire_points != null)
+                foreach (FirePointData p in state.fire_points)
+                    firePositions[p.id] = new Vector3(p.x, p.level * FloorHeight + 0.2f, p.y);
 
             var smokePositions = new Dictionary<string, Vector3>();
             foreach (string id in blocked)

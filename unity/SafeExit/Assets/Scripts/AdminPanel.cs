@@ -75,10 +75,12 @@ public class AdminPanel : MonoBehaviour
         GUILayout.EndArea();
     }
 
-    // ---------- 연기 확산 시뮬레이션 (3단계) ----------
+    // ---------- 연기 확산 + 불 번짐 시뮬레이션 (3·4단계) ----------
     [Header("연기 확산 (데모)")]
     [Tooltip("연기가 퍼지는 속도 m/s (복도 기준)")]
     public float smokeSpeed = 0.5f;
+    [Tooltip("불이 번지는 속도 m/s (0 = 불은 안 번지고 연기만)")]
+    public float fireSpeed = 0.1f;
     [Tooltip("1 = 실제 시간, 5 = 5배 빠르게")]
     public float timeScale = 2f;
 
@@ -87,15 +89,16 @@ public class AdminPanel : MonoBehaviour
         GUILayout.Space(6);
         SpreadData sp = live != null && live.Latest != null && live.Latest.state != null ? live.Latest.state.spread : null;
         int smoke = live != null && live.Latest != null && live.Latest.state.smoke_edges != null ? live.Latest.state.smoke_edges.Length : 0;
-        string status = sp == null ? "연기 확산: -"
-            : $"연기 확산: {(sp.on ? "진행 중" : "멈춤")} · {sp.sim_t:0}초 · 연기 통로 {smoke}개";
+        int burned = live != null && live.Latest != null && live.Latest.state.fire_nodes != null ? live.Latest.state.fire_nodes.Length : 0;
+        string status = sp == null ? "연기·불 확산: -"
+            : $"확산: {(sp.on ? "진행 중" : "멈춤")} · {sp.sim_t:0}초 · 연기 통로 {smoke}개 · 불 번짐 {burned}곳";
         GUILayout.Label(status);
 
         GUILayout.BeginHorizontal();
         if (GUILayout.Button(sp != null && sp.on ? "확산 멈춤" : $"확산 시작 (x{timeScale:0})", GUILayout.Height(28)))
         {
             bool on = !(sp != null && sp.on);
-            string json = $"{{\"on\":{(on ? "true" : "false")},\"speed_mps\":{F(smokeSpeed)},\"time_scale\":{F(timeScale)}}}";
+            string json = $"{{\"on\":{(on ? "true" : "false")},\"speed_mps\":{F(smokeSpeed)},\"time_scale\":{F(timeScale)},\"fire_speed_mps\":{F(fireSpeed)}}}";
             StartCoroutine(Post("/event/spread", json));
         }
         if (GUILayout.Button("+10초", GUILayout.Height(28), GUILayout.Width(70)))

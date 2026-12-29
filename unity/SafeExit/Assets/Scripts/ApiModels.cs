@@ -105,6 +105,16 @@ public class FireData
     public string time;
 }
 
+// 번진 불꽃을 그릴 자리 (서버가 통로 1m, 방 2m 간격으로 계산해서 보냄)
+[Serializable]
+public class FirePointData
+{
+    public string id;
+    public float x;        // 도면 좌표 (m)
+    public float y;
+    public float level;    // 층 (계단 중간이면 0.5 같은 값)
+}
+
 // 연기 확산 시뮬레이션 상태 (3단계)
 [Serializable]
 public class SpreadData
@@ -121,7 +131,10 @@ public class StateData
     public string[] blocked_edges;   // 불·관리자 차단 + 연기로 막힌 통로 전부
     public string[] smoke_edges;     // 그중 연기로 막힌 통로
     public string[] smoke_nodes;     // 연기가 도착한 위치
-    public FireData[] fires;
+    public FireData[] fires;         // 처음 불난 곳
+    public string[] fire_nodes;      // 불이 번져서 붙은 위치
+    public string[] fire_edges;      // 번진 불로 막힌 통로
+    public FirePointData[] fire_points;   // 번진 불꽃을 그릴 자리
     public bool emergency;
     public SpreadData spread;
 }
@@ -134,6 +147,15 @@ public class FireSummary
     public string node_id;
     public string name;
     public string time;
+}
+
+// 불이 번져서 붙은 곳
+[Serializable]
+public class FireSpreadSummary
+{
+    public string node_id;
+    public string name;
+    public float sim_t;      // 확산 시계로 몇 초에 불이 붙었는지
 }
 
 [Serializable]
@@ -173,6 +195,7 @@ public class SummaryData
 {
     public bool emergency;
     public FireSummary[] fires;
+    public FireSpreadSummary[] fire_spread;   // 불이 번진 곳 (먼저 붙은 순서)
     public string[] blocked_edges;
     public string[] smoke_edges;      // 연기로 막힌 통로
     public SpreadData spread;         // 연기 확산 상태
