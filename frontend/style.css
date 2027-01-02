@@ -165,3 +165,10 @@ footer { font-size: 12px; color: #999; text-align: center; margin-top: 24px; }
 /* '다음 지점 도착' 버튼은 화면 아래에 붙어서 따라다닌다 */
 .step-buttons { position: sticky; bottom: 8px; z-index: 10; }
 .step-buttons button { box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+
+/* ---------- 인터넷이 끊겼을 때의 화재 화면 ---------- */
+/* 노란 끊김 배너가 큰 화살표를 가리지 않게 아래로 내리고, 버튼까지 한 화면에 들어오게 조금 줄인다 */
+.offline:not(.hidden) ~ .fire { justify-content: flex-start; padding-top: 88px; gap: 8px; }
+.offline:not(.hidden) ~ .fire .fire-top { position: static; }
+.offline:not(.hidden) ~ .fire .fire-arrow { font-size: 110px; }
+.offline:not(.hidden) ~ .fire .fire-map { max-height: 20vh; }

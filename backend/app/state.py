@@ -169,6 +169,7 @@ class EmergencyState:
         return {
             "blocked_edges": sorted(self.all_blocked()),   # 불·관리자 차단 + 연기 (화면은 이것만 봐도 된다)
             "smoke_edges": sorted(self.smoke_only()),      # 그중 연기 때문에 새로 막힌 통로 (회색으로 그릴 때)
+            "smoke_all_edges": sorted(self.smoke_edges),   # 연기가 찬 통로 전부 (인터넷이 끊긴 폰이 직접 경로를 계산할 때)
             "smoke_nodes": sorted(self.smoke_nodes),
             "fires": self.fires,                           # 처음 불난 곳
             "fire_nodes": sorted(self.fire_arrival),       # 불이 번져서 붙은 위치

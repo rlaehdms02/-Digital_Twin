@@ -80,7 +80,7 @@ python tools/fire_detect.py tools/out/ai/dorm_fire.mp4 --camera CAM-03 --confirm
 - 화재 모드: 빨간 화면, 큰 화살표, 음성·진동, Wake Lock
 - 평상시 길찾기 + 파노라마 + 자이로 연동
 - 출구 도착 후 집결지 안내와 대피 완료 화면
-- 오프라인 캐시 (service worker)
+- 인터넷이 끊겨도 안내가 이어짐: 폰이 저장된 건물 데이터와 마지막으로 받은 화재 정보로 경로를 직접 계산 (`frontend/offline.js`). 끊긴 뒤에 새로 난 불이나 번진 연기는 반영되지 않는다
 - 관리자·구조대 요약 (`/summary`): 고립 노드, 출구별 도달 노드
 - 119 버튼은 기본 데모 모드
 

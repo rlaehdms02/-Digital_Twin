@@ -3,7 +3,7 @@
 const API = location.origin;
 const WS_BASE = API.replace(/^http/, "ws");
 
-const ARROWS = { left: "←", right: "→", arrive: "⛳", straight: "↑", stairs_down: "⬇", stairs_up: "⬆" };
+const ARROWS = { left: "←", right: "→", arrive: "⛳", straight: "↑", stairs_down: "⬇", stairs_up: "⬆", unknown: "⚠" };
 
 let socket = null;      // WebSocket 연결
 let nodeId = null;      // 현재 위치 (예: "P1")
@@ -206,8 +206,8 @@ function renderFire(route, state) {
     arrow.textContent = ARROWS[first.action] || "↑";
     text.textContent = first.text;
   }
-  dist.textContent = `출구까지 ${Math.round(route.distance_m)}m`;
-  next.textContent = route.at_fire
+  dist.textContent = route.missing ? "" : `출구까지 ${Math.round(route.distance_m)}m`;
+  next.textContent = route.missing ? NO_GUIDE_HELP : route.at_fire
     ? "나갈 때 문을 닫으면 연기가 복도로 늦게 퍼집니다"
     : (second ? `그다음: ${second.text}` : "");
 }
@@ -267,7 +267,9 @@ function unlockAudio() {
   } catch (err) {
     console.warn("소리 잠금 해제 실패:", err);
   }
-  document.getElementById("tap-voice").classList.add("hidden");
+  // 누르는 도중에 배너가 사라지면 버튼이 움직여서 첫 터치가 빗나간다 → 손을 뗀 다음에 숨긴다
+  const hideBanner = () => setTimeout(() => document.getElementById("tap-voice").classList.add("hidden"), 100);
+  ["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, hideBanner, { once: true }));
   if (voiceOn && current && current.state.emergency) setTimeout(() => announce(fullMessage(), false), 300);
 }
 
@@ -305,7 +307,7 @@ async function sendHelp() {
   const status = document.getElementById("rescue-status");
   if (helpSentFor !== nodeId) status.textContent = "관제실에 구조 요청을 보내는 중…";
   try {
-    const res = await fetch(`${API}/help`, {
+    const res = await fetchWithin(`${API}/help`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ node_id: nodeId, reason: rescue, sound: !!beacon }),
@@ -314,7 +316,7 @@ async function sendHelp() {
     helpSentFor = nodeId;
     status.textContent = "✅ 관제실에 구조 요청을 보냈습니다";
   } catch (err) {
-    status.textContent = "⚠ 구조 요청을 보내지 못했습니다 — 119에 직접 위치를 알려 주세요";
+    status.textContent = "⚠ 구조 요청을 보내지 못했습니다 — 119에 직접 위치를 알려 주세요 (연결되면 다시 보냅니다)";
   }
 }
 
@@ -397,7 +399,7 @@ function isExit(id) {
 
 // 경로에서 다음으로 멈출 지점 (방 문 앞 같은 지나가는 점은 건너뛴다)
 function nextStop(route) {
-  if (!route || !route.reachable || route.path.length < 2) return null;
+  if (!route || route.missing || !route.reachable || route.path.length < 2) return null;
   for (let i = 1; i < route.path.length; i++) {
     const n = nodeInfo(route.path[i]);
     if (!n || !PASS_THROUGH.has(n.type)) return { id: route.path[i], index: i };
@@ -419,6 +421,7 @@ function arrivalHeading(route, index) {
 // 안내 카드 아래 한 줄: 남은 거리 + 다음 지점 이름
 function updateSummary(route) {
   if (!route.reachable) return;
+  if (route.missing) { document.getElementById("summary").textContent = NO_GUIDE_HELP; return; }
   const stop = nextStop(route);
   document.getElementById("summary").textContent = stop
     ? `${route.goal ? "목적지" : "출구"}까지 ${Math.round(route.distance_m)}m · 다음 지점: ${nameOf(stop.id)}`
@@ -459,47 +462,46 @@ function goBack() {
   if (prev) moveTo(prev.id, prev.heading);
 }
 
+// 이 지점의 안내는 폰이 바로 계산해서 보여 준다 (서버를 기다리지 않는다 → 인터넷이 끊겨도 이어진다).
+// 연결돼 있으면 곧이어 connect() 가 서버의 최신 경로를 받아 다시 그린다.
 async function moveTo(newId, heading) {
   nodeId = newId;
   headingDeg = heading;
   SafeAssembly.reset();
   lastPathKey = "";                     // 내가 움직여서 바뀐 경로이므로 '경로가 바뀌었습니다' 알림은 생략
   updateLocation();
-  try {
-    await loadPanorama(nodeId);
-  } catch (err) {
-    document.querySelector(".pano-card").classList.add("hidden");
-  }
+  showPanorama(nodeId);
 
   let st = current ? current.state : { emergency: false, blocked_edges: [], fires: [] };
-  let route = null;
-  try {
-    const url = destination && !st.emergency
-      ? `${API}/route/${nodeId}?to=${encodeURIComponent(destination)}`
-      : `${API}/route/${nodeId}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(res.status);
-    route = await res.json();
-  } catch (err) {
-    const last = load(`last:${nodeId}`);  // 오프라인: 이 지점에서 예전에 받은 경로
-    if (last) { route = last.route; st = last.state; }
-    else if (isExit(nodeId)) {           // 밖으로 나오면 와이파이가 끊기기 쉽다 → 출구 도착 화면은 서버 없이도 보여 준다
-      route = { reachable: true, start: nodeId, exit: nodeId, goal: null, path: [nodeId], edges: [], distance_m: 0, start_bearing_deg: null,
-                instructions: [{ action: "arrive", distance_m: 0, text: "출구에 도착했습니다" }] };
+  const to = destination && !st.emergency ? destination : null;
+  let route = SafeOffline.route(buildingData, nodeId, st, to);
+  if (!route) {                         // 건물 데이터를 아직 못 받았을 때만 서버에 물어본다
+    try {
+      const res = await fetchWithin(`${API}/route/${newId}${to ? `?to=${encodeURIComponent(to)}` : ""}`);
+      if (!res.ok) throw new Error(res.status);
+      route = await res.json();
+    } catch (err) {
+      const last = load(`last:${newId}`);   // 이 지점에서 예전에 받은 경로. 지금 화재 중이면 화재 전 안내는 쓰지 않는다
+      if (last && (last.state.emergency || !st.emergency)) { route = last.route; st = last.state; }
     }
+    if (nodeId !== newId) return;       // 기다리는 동안 다른 지점으로 옮겼다
   }
 
-  if (route) {
-    render(route, st);
-    const shortFire = st.emergency && !rescue && route.path.length > 1;   // 화재 중 이동할 때는 짧게 방향만
-    announce(shortFire ? document.getElementById("fire-text").textContent : fullMessage(), true);
-  } else {
-    document.getElementById("photo-card").classList.add("hidden");   // 지난 지점의 사진이 남지 않게
-    document.querySelector(".next").classList.remove("compact");
-    document.getElementById("next-text").textContent = "연결이 끊겨 이 지점 안내가 없습니다";
-    document.getElementById("summary").textContent = "가까운 QR을 찍거나 비상구 표시등을 따라 이동하세요";
-  }
+  if (!route) route = missingRoute(nodeId);
+  render(route, st);
+  const shortFire = st.emergency && !rescue && !route.missing && route.path.length > 1;   // 화재 중 이동할 때는 짧게 방향만
+  announce(route.missing ? `${route.instructions[0].text}. ${NO_GUIDE_HELP}`
+    : shortFire ? document.getElementById("fire-text").textContent : fullMessage(), true);
   connect();                            // 이 지점 기준으로 실시간 안내를 다시 받는다
+}
+
+// 이 지점의 경로를 어디에서도 얻지 못했을 때 쓰는 안내 (지난 지점의 화살표가 그대로 남지 않게)
+const NO_GUIDE_HELP = "초록색 비상구 표시등과 벽의 피난안내도를 따라 이동하세요";
+function missingRoute(id) {
+  return {
+    missing: true, reachable: true, start: id, exit: null, goal: null, path: [id, ""], edges: [], distance_m: 0, start_bearing_deg: null,
+    instructions: [{ action: "unknown", distance_m: 0, text: "연결이 끊겨 이 지점 안내가 없습니다" }],
+  };
 }
 
 // QR 앞에 선 사람(바라보는 방향 = headingDeg)이 출발하려면 어느 쪽으로 돌아야 하는지
@@ -563,12 +565,13 @@ function releaseScreen() {
 async function scan(token) {
   let data = null;
   let fromCache = false;
+  const saved = load(`scan:${token}`);       // 이 QR 을 예전에 찍었을 때 저장해 둔 정보
   try {
-    const res = await fetch(`${API}/scan`, {
+    const res = await fetchWithin(`${API}/scan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
-    });
+    }, saved ? 5000 : 20000);                // 저장본이 있으면 오래 기다리지 않는다
     if (res.status === 404) {
       alert("등록되지 않은 QR 코드입니다");
       return;
@@ -577,14 +580,21 @@ async function scan(token) {
     data = await res.json();
     lastUpdateAt = Date.now();
     save(`scan:${token}`, { ...data, at: lastUpdateAt });   // 다음에 오프라인이어도 쓸 수 있게 저장
+    save("state", { state: data.state, at: lastUpdateAt });
   } catch (err) {
     // 서버에 연결할 수 없음 → 이 QR 을 예전에 찍었을 때 저장해 둔 정보로 안내
     console.warn("서버 연결 실패, 저장된 정보 사용:", err);
-    data = load(`scan:${token}`);
+    data = saved;
     if (!data) { showNoData(); return; }
     fromCache = true;
     const last = load(`last:${data.node.id}`);             // 더 최근에 받은 경로가 있으면 그것을 쓴다
     if (last && last.at > data.at) { data.route = last.route; data.state = last.state; data.at = last.at; }
+    const recent = load("state");                          // 다른 지점에서 받은 것까지 통틀어 가장 최근 상황으로 다시 계산
+    if (!buildingData) buildingData = load("building");
+    if (recent && recent.at >= data.at) {
+      const route = SafeOffline.route(buildingData, data.node.id, recent.state);
+      if (route) { data.route = route; data.state = recent.state; data.at = recent.at; }
+    }
     lastUpdateAt = data.at;
   }
 
@@ -601,12 +611,7 @@ async function scan(token) {
   updateLocation();
 
   headingDeg = data.viewer_heading_deg || 0;
-  try {
-    await loadPanorama(nodeId);
-  } catch (err) {
-    console.error("파노라마 오류:", err);   // 사진이 안 떠도 안내는 계속
-    document.querySelector(".pano-card").classList.add("hidden");
-  }
+  showPanorama(nodeId);
   destination = "";
   render(data.route, data.state);
   if (fromCache) setOnline(false);
@@ -640,6 +645,10 @@ async function loadBuilding() {
   }
   if (!b) return;
   buildingData = b;
+  if (current && current.route.missing) {                // 건물 데이터가 없어서 못 보여 준 안내를 이제 계산한다
+    const route = SafeOffline.route(b, nodeId, current.state);
+    if (route) render(route, current.state);
+  }
   if (current) {                                         // 지도와 사진은 데이터가 도착하면 바로 그린다
     drawMaps(current.route, current.state);
     drawPhoto(current.route, current.state);
@@ -671,11 +680,15 @@ async function refreshRoute(state) {
     ? `${API}/route/${nodeId}?to=${encodeURIComponent(destination)}`
     : `${API}/route/${nodeId}`;
   try {
-    const res = await fetch(url);
+    const res = await fetchWithin(url);
     if (!res.ok) throw new Error(res.status);
-    render(await res.json(), st);
+    const route = await res.json();
+    if (route.start === nodeId) render(route, st);   // 받는 동안 다른 지점으로 옮겼으면 버린다
   } catch (err) {
-    console.warn("경로를 못 받았습니다:", err);
+    console.warn("경로를 못 받았습니다, 폰에서 계산:", err);
+    if (current && current.state.emergency) return;  // 기다리는 동안 불이 났으면 화재 안내를 그대로 둔다
+    const route = SafeOffline.route(buildingData, nodeId, st, destination || null);
+    if (route) render(route, st);
   }
 }
 
@@ -715,7 +728,30 @@ function load(key) {
   try { return JSON.parse(localStorage.getItem(`safeexit:${key}`)); } catch (e) { return null; }
 }
 
+// ---------- 기다리는 시간을 정해 둔 요청 ----------
+// 와이파이는 잡혔는데 인터넷이 안 되면 응답도 오류도 없이 멈춘다 → 시간이 지나면 끊긴 것으로 본다
+async function fetchWithin(url, options = {}, ms = 5000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------- 360° 파노라마 ----------
+// 사진은 안내보다 늦게 떠도 된다 → 기다리지 않고, 다 받으면 그때 화면에 넣는다
+function showPanorama(id) {
+  pano = null;                          // 지난 지점의 사진 정보로 화살표를 그리지 않게
+  loadPanorama(id)
+    .catch((err) => {
+      console.warn("파노라마를 못 받았습니다:", err);   // 사진이 없어도 안내는 계속
+      if (id === nodeId) document.querySelector(".pano-card").classList.add("hidden");
+    })
+    .then(() => { if (id === nodeId && current) drawPhoto(current.route, current.state); });   // 360° 사진이 있으면 사진 카드는 숨긴다
+}
+
 async function loadPanorama(id) {
   const card = document.querySelector(".pano-card");
   if (viewer) { viewer.destroy(); viewer = null; }
@@ -723,12 +759,15 @@ async function loadPanorama(id) {
   latest = null;
 
   const res = await fetch(`${API}/panorama/${id}`);
+  if (id !== nodeId) return;   // 받는 동안 다른 지점으로 옮겼다
   if (!res.ok) {               // 출구처럼 사진이 없는 위치
     pano = null;
     card.classList.add("hidden");
     return;
   }
-  pano = await res.json();
+  const info = await res.json();
+  if (id !== nodeId) return;
+  pano = info;
   card.classList.remove("hidden");
 
   viewer = pannellum.viewer("pano", {
@@ -804,18 +843,22 @@ function connect() {
   const ws = new WebSocket(`${WS_BASE}/ws/${nodeId}`);
   socket = ws;
   const badge = document.getElementById("conn");
+  const openTimer = setTimeout(() => ws.close(), 5000);   // 5초 안에 연결되지 않으면 끊긴 것으로 본다
 
   ws.onopen = () => {
+    clearTimeout(openTimer);
     retry = 0;
     badge.textContent = "실시간 연결됨";
     badge.className = "conn on";
     setOnline(true);
+    if (rescue && helpSentFor !== nodeId) sendHelp();     // 끊겨서 못 보낸 구조 요청을 다시 보낸다
   };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type !== "route_update") return;
     lastUpdateAt = Date.now();
     save(`last:${nodeId}`, { route: msg.route, state: msg.state, at: lastUpdateAt });   // 오프라인 대비는 항상 '출구' 경로
+    save("state", { state: msg.state, at: lastUpdateAt });    // 어느 지점에서든 이 상황으로 경로를 계산할 수 있다
     setOnline(true);
     if (destination && !msg.state.emergency) {
       refreshRoute(msg.state);          // 길찾기 중이면 목적지까지 경로를 다시 받아 온다
@@ -824,6 +867,7 @@ function connect() {
     }
   };
   ws.onclose = () => {
+    clearTimeout(openTimer);
     // 끊기면 1초, 2초, 4초, 8초, 15초(최대) 간격으로 다시 연결
     const delay = Math.min(1000 * 2 ** retry, 15000);
     retry++;
