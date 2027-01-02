@@ -52,11 +52,12 @@ SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 영상 파일에서 YOLOv8 모델이 불을 찾으면 관제 화면에 화재가 뜬다. 실제 CCTV·센서와 연결하지 않으며, 공식 화재 감지기를 대신하지 않는다.
 ```bash
 pip install -r tools/requirements-ai.txt
-python tools/fire_detect.py tools/out/ai/fire.mp4 --camera CAM-01             # 감지하면 바로 화재로 등록
-python tools/fire_detect.py tools/out/ai/fire.mp4 --camera CAM-01 --confirm   # 관제실이 확인 버튼을 눌러야 등록
+python tools/fire_detect.py tools/out/ai/dorm_fire.mp4 --camera CAM-03             # 감지하면 바로 화재로 등록
+python tools/fire_detect.py tools/out/ai/dorm_fire.mp4 --camera CAM-03 --confirm   # 관제실이 확인 버튼을 눌러야 등록
 ```
 - 카메라 목록: `data/buildings/kh/2F/cameras.json`
 - 모델: [StandardL/FireYolov8.NET](https://github.com/StandardL/FireYolov8.NET)의 `FireDetect.onnx` (**AGPL-3.0**). 저장소에 넣지 않고 `tools/out/ai/fire_yolov8.onnx`로 받아서 쓴다
+- 시험 영상: NIST(미국 국립표준기술연구소) [기숙사 방 화재 실험](https://www.nist.gov/node/1924196)의 "How sprinklers and closed doors affect dorm fires"에서 방 화면만 60초 잘라 씀. 실제 KH정보교육원 영상이 아니다 (영상 제공: NIST)
 
 ## 주요 기능
 - 가장 가까운 안전 출구 경로 + 안내 문장 ("직진 12m 후 좌회전")
