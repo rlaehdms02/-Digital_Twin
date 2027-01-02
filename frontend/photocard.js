@@ -210,7 +210,7 @@ const SafePhoto = (() => {
 
   // ---------- 카드에 그리기 ----------
   let badUrl = null;   // 마지막으로 받기에 실패한 사진
-  // els: { card, img, svg, arrow, badge, text }, opts: { api, turn: startTurn() 결과, hidden }
+  // els: { card, img, svg, arrow, badge, turn, text }, opts: { api, turn: startTurn() 결과, first: 첫 안내 문장, hidden }
   function draw(els, building, route, opts) {
     const hide = () => { els.card.classList.add("hidden"); return false; };
     if (opts.hidden || !building || !route || !route.reachable || route.path.length < 2) return hide();
@@ -241,8 +241,13 @@ const SafePhoto = (() => {
     }
     const turn = opts.turn;
     const from = building.nodes.find((n) => n.id === route.path[0]);
-    const way = from && from.type === "room" ? "이 문으로 나가세요" : "이 길로 가세요";
-    els.text.textContent = turn && turn.text ? `${turn.icon} ${turn.text} ${way}` : `↑ 앞에 보이는 ${way}`;
+    const room = from && from.type === "room";
+    // 사진은 '돌고 난 뒤' 보이는 모습이다 → 도는 것(사진 위)과 그다음에 갈 길(사진 아래)을 나눠서 말한다
+    const mustTurn = !!(turn && turn.order);
+    els.turn.classList.toggle("hidden", !mustTurn);
+    els.turn.textContent = mustTurn ? `① 먼저 ${turn.order} ${turn.icon}` : "";
+    const view = mustTurn ? `② 그러면 이 ${room ? "문이" : "길이"} 보여요` : `↑ 앞에 보이는 ${room ? "문으로 나가세요" : "길로 가세요"}`;
+    els.text.textContent = `${view}. ${opts.first || ""}`;
     els.card.classList.remove("hidden");
     return true;
   }

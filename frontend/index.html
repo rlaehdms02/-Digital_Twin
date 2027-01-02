@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <header>
@@ -60,7 +60,9 @@
     </div>
 
     <!-- 가야 할 길 사진: 현장 사진이 있으면 사진, 없으면 도면으로 그린 임시 그림 -->
+    <!--   사진은 몸을 돌린 뒤에 보이는 모습이라, 위에 ① 도는 방향 / 아래에 ② 갈 길을 따로 적는다 -->
     <div id="photo-card" class="card photo-card hidden">
+      <div id="photo-turn" class="photo-turn hidden"></div>
       <div class="photo-frame">
         <img id="photo-img" class="hidden" alt="가야 할 길 현장 사진">
         <svg id="photo-svg" class="hidden" role="img" aria-label="가야 할 길 임시 그림" preserveAspectRatio="xMidYMid slice"></svg>
@@ -122,15 +124,31 @@
       <button id="rescue-back" class="rescue-back hidden">↩ 다시 대피 경로 보기</button>
     </div>
 
+    <!-- 출구에 도착한 다음: ① 출구 → ② 집결지 → ③ 대피 완료 (.safe 가 붙으면 나온다, assembly.js 가 채운다) -->
+    <div id="safe" class="safe-panel">
+      <div class="safe-dots"><span id="safe-dot-exit">① 출구</span><span id="safe-dot-out">② 집결지</span><span id="safe-dot-done">③ 완료</span></div>
+      <div id="safe-title" class="rescue-title">출구에 도착했습니다</div>
+      <div id="safe-place" class="safe-place hidden">
+        <div id="safe-temp" class="safe-temp">⚠ 임시 집결지 · 아직 정식으로 정한 곳이 아닙니다. 현장 안내가 있으면 그쪽을 따르세요</div>
+        <b id="safe-place-name">-</b>
+        <div id="safe-place-guide"></div>
+      </div>
+      <ul id="safe-steps" class="rescue-steps"></ul>
+      <button id="safe-gps" class="hidden">📍 집결지까지 거리 보기</button>
+      <div id="safe-gps-text" class="safe-gps-text"></div>
+      <div id="safe-note" class="beacon-hint hidden">이 화면은 관제실로 전송되지 않습니다. 밖으로 나왔다고 꼭 직접 알려 주세요</div>
+      <button id="safe-next" class="safe-next">✓ 건물 밖으로 나왔어요</button>
+    </div>
+
     <svg id="fire-map" class="fire-map hidden" role="img" aria-label="화재 미니맵: 초록 선이 대피 경로, 빨간 표시가 화재와 막힌 통로"></svg>
     <button id="fire-arrive" class="fire-arrive guide-only hidden">✓ 다음 지점 도착</button>
-    <button id="fire-back-step" class="fire-back-step guide-only hidden">↩ 이전 지점으로</button>
+    <button id="fire-back-step" class="fire-back-step guide-only safe-too hidden">↩ 이전 지점으로</button>
     <div class="fire-buttons">
       <button id="fire-voice">🔊 음성 켜짐</button>
       <button id="fire-repeat">🔁 다시 듣기</button>
     </div>
     <div class="fire-buttons">
-      <button id="smoke-btn" class="smoke-btn guide-only">🌫 연기 때문에 앞이 안 보여요</button>
+      <button id="smoke-btn" class="smoke-btn guide-only safe-too">🌫 연기 때문에 앞이 안 보여요</button>
       <a id="call-119" class="call" href="tel:119">📞 119 전화</a>
     </div>
     <div id="demo-toast" class="demo-toast hidden">데모 모드: 실제 서비스에서는 여기서 119 전화 화면이 열립니다</div>
@@ -139,8 +157,9 @@
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="minimap.js?v=14"></script>
-  <script src="photocard.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="minimap.js?v=15"></script>
+  <script src="photocard.js?v=15"></script>
+  <script src="assembly.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

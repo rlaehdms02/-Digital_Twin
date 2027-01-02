@@ -447,6 +447,7 @@ def get_building():
         "scenarios": building["scenarios"],   # 관리자 화재 시나리오 버튼
         "rooms": building["rooms"],           # 방 배치 (Unity 3D 용)
         "photos": photos,                     # 길찾기 현장 사진 (폰 화면용)
+        "assembly": building["assembly"],     # 건물 밖 집결지 (폰 대피 완료 화면용)
     }
 
 

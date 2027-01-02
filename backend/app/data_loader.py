@@ -18,6 +18,27 @@ def read_json(data_dir: Path, filename: str):
         return json.load(f)
 
 
+def load_assembly(data_dir: Path) -> dict | None:
+    """건물 밖 집결지 (assembly.json, 없으면 None).
+    temporary 를 false 로 적기 전까지는 임시로 본다. 좌표가 이상하면 빼고 알려 준다 (이름 안내는 계속 나온다)."""
+    if not (data_dir / "assembly.json").exists():
+        return None
+    raw = read_json(data_dir, "assembly.json")
+    lat, lng = raw.get("lat"), raw.get("lng")
+    numbers = all(isinstance(v, (int, float)) for v in (lat, lng))
+    if not (numbers and 33 <= lat <= 39 and 124 <= lng <= 132):      # 우리나라 범위
+        if lat is not None or lng is not None:
+            print(f"[집결지 좌표 무시] lat={lat!r}, lng={lng!r}: lat 은 37.xx, lng 는 127.xx 처럼 따옴표 없이 적어 주세요")
+        lat = lng = None
+    return {
+        "name": raw["name"],
+        "guide": raw.get("guide", ""),
+        "lat": lat,
+        "lng": lng,
+        "temporary": raw.get("temporary", True),
+    }
+
+
 def load_building(data_dir: Path | None = None) -> dict:
     data_dir = Path(data_dir) if data_dir else DATA_DIR
     nodes = read_json(data_dir, "nodes.json")
@@ -42,6 +63,7 @@ def load_building(data_dir: Path | None = None) -> dict:
         "scenarios": scenarios,
         "cameras": {c["id"]: c for c in cameras},
         "rooms": rooms,
+        "assembly": load_assembly(data_dir),
         "dataset": data_dir.relative_to(BUILDINGS_DIR).as_posix() if data_dir.is_relative_to(BUILDINGS_DIR) else str(data_dir),
         "nodes": {n["id"]: n for n in nodes},
         "edges": {e["id"]: e for e in edges},

@@ -32,7 +32,7 @@ unity/       Unity 6 관제 프로젝트 (unity/SafeExit)
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest                      # 126 passed (AI 패키지를 안 깔았으면 2개는 skipped)
+pytest                      # 135 passed (AI 패키지를 안 깔았으면 2개는 skipped)
 SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 - 폰 뷰어: `http://<PC IP>:8000/app/?t=<QR 토큰>`
@@ -57,6 +57,12 @@ python tools/add_photos.py     # 2) 크기를 줄이고 위치 정보(GPS)를 �
 ```
 - 저장소와 서버 주소가 공개라서 사람 얼굴이나 개인정보가 나온 사진은 넣지 않는다
 
+### 대피 완료 화면과 집결지 (폰, 화재 중에만)
+출구에 도착하면 **① 출구 → ② 집결지 → ③ 대피 완료** 순서로 안내한다. 내 위치와 완료 여부는 서버로 보내지 않는다.
+- 집결지: `data/buildings/kh/2F/assembly.json`. 지금은 **임시 위치**라 화면에 "임시 집결지"라고 나온다
+- 정해지면 `name`, `guide`를 고치고, 지도에서 찾은 위도·경도를 `lat`, `lng`에 넣고, `temporary`를 `false`로 바꾼 뒤 서버를 다시 켠다
+- 좌표를 넣으면 폰 GPS로 남은 거리가 나온다 (https 주소에서만, 건물 밖에서만)
+
 ### AI 화재 감지 데모 (가상 CCTV)
 영상 파일에서 YOLOv8 모델이 불을 찾으면 관제 화면에 화재가 뜬다. 실제 CCTV·센서와 연결하지 않으며, 공식 화재 감지기를 대신하지 않는다.
 ```bash
@@ -73,6 +79,7 @@ python tools/fire_detect.py tools/out/ai/dorm_fire.mp4 --camera CAM-03 --confirm
 - 화재 입력 시 경로 재계산, WebSocket으로 폰에 즉시 전송
 - 화재 모드: 빨간 화면, 큰 화살표, 음성·진동, Wake Lock
 - 평상시 길찾기 + 파노라마 + 자이로 연동
+- 출구 도착 후 집결지 안내와 대피 완료 화면
 - 오프라인 캐시 (service worker)
 - 관리자·구조대 요약 (`/summary`): 고립 노드, 출구별 도달 노드
 - 119 버튼은 기본 데모 모드
@@ -80,7 +87,7 @@ python tools/fire_detect.py tools/out/ai/dorm_fire.mp4 --camera CAM-03 --confirm
 ## API
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/building` | 노드·엣지·시나리오·방 배치 |
+| GET | `/building` | 노드·엣지·시나리오·방 배치·집결지 |
 | POST | `/scan` | QR 토큰 → 노드 |
 | GET | `/route/{node_id}` | 안전 출구 경로 (`?to=` 길찾기) |
 | GET | `/summary` | 관리자·구조대 요약 |

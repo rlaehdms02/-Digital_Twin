@@ -89,7 +89,7 @@ function render(route, state) {
   const first = route.instructions[0];
   const turn = startTurn(route);       // 화재 화면과 같게: 지금 당장 어느 쪽으로 돌지
   document.getElementById("arrow").textContent = turn ? turn.icon : (ARROWS[first.action] || "↑");
-  document.getElementById("next-text").textContent = turn && turn.text ? `${turn.text} ${first.text}` : first.text;
+  document.getElementById("next-text").textContent = turn && turn.order ? `먼저 ${turn.order}. 그다음 ${first.text}` : first.text;
   updateSummary(route);
 
   // 4) 전체 안내 목록
@@ -113,7 +113,7 @@ function render(route, state) {
     // 구조 대기 화면이면 그쪽 안내(setRescue)가 이미 말했다
   } else if (newFire) {
     // 서버는 '안전'을 보장하지 않는다 → "안전합니다" 대신 "빨리 밖으로 나가세요"
-    announce(fireMessage(route), true);
+    announce(fullMessage(), true);
   } else if (changed) {
     announce(`경로가 바뀌었습니다. ${say}`, true);
     lookAtNext(route);
@@ -133,9 +133,9 @@ function drawMaps(route, state) {
 function drawPhoto(route, state) {
   const el = (id) => document.getElementById(id);
   const shown = SafePhoto.draw(
-    { card: el("photo-card"), img: el("photo-img"), svg: el("photo-svg"), arrow: el("photo-arrow"), badge: el("photo-badge"), text: el("photo-text") },
+    { card: el("photo-card"), img: el("photo-img"), svg: el("photo-svg"), arrow: el("photo-arrow"), badge: el("photo-badge"), turn: el("photo-turn"), text: el("photo-text") },
     buildingData, route,
-    { api: API, turn: startTurn(route), hidden: state.emergency || !!pano }
+    { api: API, turn: startTurn(route), first: route.instructions[0] && route.instructions[0].text, hidden: state.emergency || !!pano }
   );
   document.querySelector(".next").classList.toggle("compact", shown);   // 사진이 있으면 아래 화살표는 작게
   SafePhoto.preload(buildingData, route, API);
@@ -159,7 +159,8 @@ function renderFire(route, state) {
 
   if (!state.emergency) {           // 평상시로 돌아오면 화재 화면·소리·구조 대기를 모두 끈다
     fire.classList.add("hidden");
-    fire.classList.remove("rescue");
+    fire.classList.remove("rescue", "safe");
+    SafeAssembly.reset();
     rescue = null;
     helpSentFor = null;             // 서버도 초기화(reset)되면서 구조 요청을 지운다
     stopBeacon();
@@ -178,7 +179,14 @@ function renderFire(route, state) {
   if (!route.reachable) setRescue("trapped");
   else if (rescue === "trapped") setRescue(null);
   fire.classList.toggle("rescue", !!rescue);
+  const atExit = !rescue && route.path.length === 1;   // 출구에 도착함 → 초록 화면 (집결지 → 대피 완료)
+  fire.classList.toggle("safe", atExit);
+  if (!atExit) {                                       // 집결지 화면에서 바꾼 버튼을 원래대로
+    document.getElementById("smoke-btn").classList.remove("hidden");
+    document.getElementById("fire-back-step").textContent = "↩ 이전 지점으로";
+  }
   if (rescue) { renderRescue(route); return; }
+  if (atExit) { SafeAssembly.draw(buildingData, nodeInfo(nodeId)); return; }
 
   const arrow = document.getElementById("fire-arrow");
   const text = document.getElementById("fire-text");
@@ -187,18 +195,6 @@ function renderFire(route, state) {
   document.getElementById("fire-top").textContent = route.at_fire
     ? "🔥 이 방에서 불이 났습니다 · 빨리 밖으로"
     : "🔥 불이 났습니다 · 빨리 밖으로 나가세요";
-  fire.classList.remove("safe");
-
-  // 출구에 도착함 → 초록 화면
-  if (route.path.length === 1) {
-    fire.classList.add("safe");
-    document.getElementById("fire-top").textContent = "✅ 출구 도착";
-    arrow.textContent = "✅";
-    text.textContent = "출구에 도착했습니다";
-    dist.textContent = "건물 밖 안전한 곳으로 이동하세요";
-    next.textContent = "";
-    return;
-  }
 
   const [first, second] = route.instructions;
   const turn = startTurn(route);
@@ -236,7 +232,7 @@ function fullMessage() {
   const { route, state } = current;
   if (!state.emergency) return document.getElementById("next-text").textContent;
   if (rescue) return rescueMessage();
-  if (route.path.length === 1) return "출구에 도착했습니다. 건물 밖 안전한 곳으로 이동하세요.";
+  if (route.path.length === 1) return SafeAssembly.message(buildingData, nodeInfo(nodeId));
   return fireMessage(route);
 }
 
@@ -244,6 +240,7 @@ function fullMessage() {
 function startRepeat() {
   if (repeatTimer) return;
   repeatTimer = setInterval(() => {
+    if (SafeAssembly.stage() === "done") return;      // 대피를 마쳤으면 그만 반복한다
     if (voiceOn && audioUnlocked && !beacon && current && current.state.emergency) announce(fullMessage(), false);
   }, 20000);
 }
@@ -454,6 +451,10 @@ function arriveNext() {
 }
 
 function goBack() {
+  if (document.getElementById("fire").classList.contains("safe") && SafeAssembly.back()) {   // 집결지·완료 화면에서는 한 화면씩 뒤로
+    renderFire(current.route, current.state);
+    return;
+  }
   const prev = stepHistory.pop();
   if (prev) moveTo(prev.id, prev.heading);
 }
@@ -461,6 +462,7 @@ function goBack() {
 async function moveTo(newId, heading) {
   nodeId = newId;
   headingDeg = heading;
+  SafeAssembly.reset();
   lastPathKey = "";                     // 내가 움직여서 바뀐 경로이므로 '경로가 바뀌었습니다' 알림은 생략
   updateLocation();
   try {
@@ -481,14 +483,19 @@ async function moveTo(newId, heading) {
   } catch (err) {
     const last = load(`last:${nodeId}`);  // 오프라인: 이 지점에서 예전에 받은 경로
     if (last) { route = last.route; st = last.state; }
+    else if (isExit(nodeId)) {           // 밖으로 나오면 와이파이가 끊기기 쉽다 → 출구 도착 화면은 서버 없이도 보여 준다
+      route = { reachable: true, start: nodeId, exit: nodeId, goal: null, path: [nodeId], edges: [], distance_m: 0, start_bearing_deg: null,
+                instructions: [{ action: "arrive", distance_m: 0, text: "출구에 도착했습니다" }] };
+    }
   }
 
   if (route) {
     render(route, st);
-    const inFire = st.emergency && !document.getElementById("fire").classList.contains("hidden");
-    announce(document.getElementById(inFire ? "fire-text" : "next-text").textContent, true);
+    const shortFire = st.emergency && !rescue && route.path.length > 1;   // 화재 중 이동할 때는 짧게 방향만
+    announce(shortFire ? document.getElementById("fire-text").textContent : fullMessage(), true);
   } else {
     document.getElementById("photo-card").classList.add("hidden");   // 지난 지점의 사진이 남지 않게
+    document.querySelector(".next").classList.remove("compact");
     document.getElementById("next-text").textContent = "연결이 끊겨 이 지점 안내가 없습니다";
     document.getElementById("summary").textContent = "가까운 QR을 찍거나 비상구 표시등을 따라 이동하세요";
   }
@@ -496,12 +503,15 @@ async function moveTo(newId, heading) {
 }
 
 // QR 앞에 선 사람(바라보는 방향 = headingDeg)이 출발하려면 어느 쪽으로 돌아야 하는지
+// text = 화재 화면용 한 줄 ("오른쪽으로 돌아서 직진 …"), order = 길찾기 화면용 첫 단계 ("먼저 오른쪽으로 도세요")
 function startTurn(route) {
   if (route.start_bearing_deg == null) return null;          // 이미 출구
   const a = ((route.start_bearing_deg - headingDeg + 540) % 360) - 180;  // -180 ~ 180
-  if (Math.abs(a) <= 30) return { icon: "↑", text: "" };
-  if (Math.abs(a) >= 150) return { icon: "↓", text: "뒤로 돌아서" };
-  return a < 0 ? { icon: "←", text: "왼쪽으로 돌아서" } : { icon: "→", text: "오른쪽으로 돌아서" };
+  if (Math.abs(a) <= 30) return { icon: "↑", text: "", order: "" };
+  if (Math.abs(a) >= 150) return { icon: "↓", text: "뒤로 돌아서", order: "뒤로 도세요" };
+  return a < 0
+    ? { icon: "←", text: "왼쪽으로 돌아서", order: "왼쪽으로 도세요" }
+    : { icon: "→", text: "오른쪽으로 돌아서", order: "오른쪽으로 도세요" };
 }
 
 // ---------- 음성 켜기/끄기 (평상시 버튼과 화재 화면 버튼이 함께 바뀜) ----------
@@ -581,6 +591,7 @@ async function scan(token) {
   nodeId = data.node.id;
   lastPathKey = "";
   wasEmergency = false;
+  SafeAssembly.reset();
   stepHistory = [];                          // QR 을 새로 찍으면 그 자리부터 다시 시작
   if (rescue) setRescue(null);               // 다른 곳에서 QR 을 다시 찍었으면 예전 구조 요청은 취소
   nodeNames[data.node.id] = data.node.name;
@@ -632,6 +643,7 @@ async function loadBuilding() {
   if (current) {                                         // 지도와 사진은 데이터가 도착하면 바로 그린다
     drawMaps(current.route, current.state);
     drawPhoto(current.route, current.state);
+    renderFire(current.route, current.state);            // 출구 도착 화면이면 집결지 이름이 이제 도착했다
   }
   try {
     nodeNames = Object.fromEntries(b.nodes.map((n) => [n.id, n.name]));
@@ -878,6 +890,16 @@ document.getElementById("arrive").addEventListener("click", arriveNext);
 document.getElementById("fire-arrive").addEventListener("click", arriveNext);
 document.getElementById("back-step").addEventListener("click", goBack);
 document.getElementById("fire-back-step").addEventListener("click", goBack);
+
+// ---------- 출구에 도착한 다음 (집결지 → 대피 완료) ----------
+document.getElementById("safe-next").addEventListener("click", () => {
+  SafeAssembly.next();
+  renderFire(current.route, current.state);
+  announce(fullMessage(), true);
+});
+document.getElementById("safe-gps").addEventListener("click", () =>
+  SafeAssembly.startGps(buildingData, () => { if (current) renderFire(current.route, current.state); })
+);
 
 // ---------- 화재 모드 버튼 ----------
 document.getElementById("fire-voice").addEventListener("click", onVoiceButton);
