@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SafeExit 대피 안내</title>
   <link rel="stylesheet" href="vendor/pannellum/pannellum.css">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <header>
@@ -59,22 +59,33 @@
       <button id="gyro" class="gyro hidden">🧭 폰 방향 따라가기</button>
     </div>
 
+    <!-- 가야 할 길 사진: 현장 사진이 있으면 사진, 없으면 도면으로 그린 임시 그림 -->
+    <div id="photo-card" class="card photo-card hidden">
+      <div class="photo-frame">
+        <img id="photo-img" class="hidden" alt="가야 할 길 현장 사진">
+        <svg id="photo-svg" class="hidden" role="img" aria-label="가야 할 길 임시 그림" preserveAspectRatio="xMidYMid slice"></svg>
+        <div id="photo-arrow" class="photo-arrow hidden" aria-hidden="true">⬆</div>
+        <div id="photo-badge" class="photo-badge hidden">임시 그림</div>
+      </div>
+      <div id="photo-text" class="photo-text">-</div>
+    </div>
+
     <div class="card next">
       <div id="arrow" class="arrow">↑</div>
       <div id="next-text" class="big">-</div>
       <div id="summary" class="hint">-</div>
     </div>
 
-    <!-- 단계 진행: 다음 지점에 도착하면 누른다 → 그 자리 기준으로 경로를 다시 받는다 -->
-    <div class="step-buttons">
-      <button id="arrive" class="arrive hidden">✓ 다음 지점 도착</button>
-      <button id="back-step" class="back-step hidden">↩ 이전</button>
-    </div>
-
     <!-- 미니맵: 현재 위치(파란 점) → 출구까지 경로를 도면 위에 그린다 -->
     <div class="card map-card">
       <svg id="map" class="map hidden" role="img" aria-label="2층 미니맵: 현재 위치에서 목적지까지 경로"></svg>
       <div id="map-hint" class="hint">파란 선을 따라 이동 · 지도를 누르면 크게</div>
+    </div>
+
+    <!-- 단계 진행: 다음 지점에 도착하면 누른다 → 그 자리 기준으로 경로를 다시 받는다 -->
+    <div class="step-buttons">
+      <button id="arrive" class="arrive hidden">✓ 다음 지점 도착</button>
+      <button id="back-step" class="back-step hidden">↩ 이전</button>
     </div>
 
     <div class="card">
@@ -128,7 +139,8 @@
   <footer>비상시 119 · 이 서비스는 공식 소방 안내를 대신하지 않습니다</footer>
 
   <script src="vendor/pannellum/pannellum.js"></script>
-  <script src="minimap.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="minimap.js?v=14"></script>
+  <script src="photocard.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

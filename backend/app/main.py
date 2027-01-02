@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.data_loader import DATA_DIR, load_building
+from app.photos import load_photos
 from app.routing import find_route
 from app.state import EmergencyState
 from app.ws import ConnectionManager
@@ -17,6 +18,7 @@ app = FastAPI(title="SafeExit API", version="0.1.0")
 
 # 서버가 켜질 때 한 번만 읽어서 메모리에 보관
 building = load_building()
+photos = load_photos(building, DATA_DIR)   # 길찾기 현장 사진 목록 (사진을 넣으면 서버를 다시 켠다)
 state = EmergencyState()
 manager = ConnectionManager()
 
@@ -444,6 +446,7 @@ def get_building():
         "qr_codes": qr_codes,
         "scenarios": building["scenarios"],   # 관리자 화재 시나리오 버튼
         "rooms": building["rooms"],           # 방 배치 (Unity 3D 용)
+        "photos": photos,                     # 길찾기 현장 사진 (폰 화면용)
     }
 
 
@@ -476,3 +479,8 @@ def get_panorama(node_id: str):
 
 if (PANO_DIR / "panoramas").is_dir():
     app.mount("/pano", StaticFiles(directory=PANO_DIR / "panoramas"), name="pano")
+
+
+# ---------- 길찾기 현장 사진 ----------
+if (DATA_DIR / "photos").is_dir():
+    app.mount("/photo", StaticFiles(directory=DATA_DIR / "photos"), name="photo")

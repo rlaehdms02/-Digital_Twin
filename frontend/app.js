@@ -57,6 +57,7 @@ function render(route, state) {
   current = { route, state };
   drawMaps(route, state);   // 미니맵 (길찾기 화면 + 화재 화면)
   updateStepButtons(route); // '다음 지점 도착' / '이전 지점' 버튼
+  drawPhoto(route, state);  // 가야 할 길 사진 (평상시 길찾기)
   renderFire(route, state);
 
   // 2-1) 길찾기 중 목적지로 가는 길이 막혔을 때 (평상시라 119 안내는 하지 않는다)
@@ -125,6 +126,19 @@ function drawMaps(route, state) {
   const opts = { headingDeg, startId: nodeId };
   SafeMap.draw(document.getElementById("map"), buildingData, route, state, opts);
   SafeMap.draw(document.getElementById("fire-map"), buildingData, route, state, { ...opts, fire: true });
+}
+
+// ---------- 가야 할 길 사진 카드 ----------
+// 화재 중에는 숨긴다 (화재 화면은 화살표만 크게). 360° 사진이 있는 지점도 그쪽을 쓰므로 숨긴다
+function drawPhoto(route, state) {
+  const el = (id) => document.getElementById(id);
+  const shown = SafePhoto.draw(
+    { card: el("photo-card"), img: el("photo-img"), svg: el("photo-svg"), arrow: el("photo-arrow"), badge: el("photo-badge"), text: el("photo-text") },
+    buildingData, route,
+    { api: API, turn: startTurn(route), hidden: state.emergency || !!pano }
+  );
+  document.querySelector(".next").classList.toggle("compact", shown);   // 사진이 있으면 아래 화살표는 작게
+  SafePhoto.preload(buildingData, route, API);
 }
 
 // ---------- 진동·음성 ----------
@@ -474,6 +488,7 @@ async function moveTo(newId, heading) {
     const inFire = st.emergency && !document.getElementById("fire").classList.contains("hidden");
     announce(document.getElementById(inFire ? "fire-text" : "next-text").textContent, true);
   } else {
+    document.getElementById("photo-card").classList.add("hidden");   // 지난 지점의 사진이 남지 않게
     document.getElementById("next-text").textContent = "연결이 끊겨 이 지점 안내가 없습니다";
     document.getElementById("summary").textContent = "가까운 QR을 찍거나 비상구 표시등을 따라 이동하세요";
   }
@@ -614,7 +629,10 @@ async function loadBuilding() {
   }
   if (!b) return;
   buildingData = b;
-  if (current) drawMaps(current.route, current.state);   // 지도는 데이터가 도착하면 바로 그린다
+  if (current) {                                         // 지도와 사진은 데이터가 도착하면 바로 그린다
+    drawMaps(current.route, current.state);
+    drawPhoto(current.route, current.state);
+  }
   try {
     nodeNames = Object.fromEntries(b.nodes.map((n) => [n.id, n.name]));
     select.innerHTML = '<option value="">🚪 가장 가까운 출구</option>';

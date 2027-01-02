@@ -32,7 +32,7 @@ unity/       Unity 6 관제 프로젝트 (unity/SafeExit)
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest                      # 114 passed (AI 패키지를 안 깔았으면 2개는 skipped)
+pytest                      # 126 passed (AI 패키지를 안 깔았으면 2개는 skipped)
 SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 - 폰 뷰어: `http://<PC IP>:8000/app/?t=<QR 토큰>`
@@ -47,6 +47,15 @@ SAFEEXIT_DATA=kh/2F uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ### 환경변수
 - `SAFEEXIT_ADMIN_TOKEN`: `/event/*` 관리자 API 토큰 (`X-Admin-Token` 헤더). **커밋 금지**
+
+### 길찾기 사진 카드 (폰)
+폰 길찾기 화면에 지금 자리에서 가야 할 길이 사진으로 나온다. 사진이 없는 곳은 `rooms.json`으로 그린 **임시 그림**이 나온다. 화재가 나면 사진 카드는 숨기고 화살표만 크게 보여 준다.
+```bash
+# 1) 사진 이름을 P2-P5.jpg (P2 에서 P5 쪽을 보고 찍음), R_D.jpg (D강의장 안에서 문을 보고 찍음) 처럼 바꿔서 tools/out/photos 에 넣고
+python tools/add_photos.py     # 2) 크기를 줄이고 위치 정보(GPS)를 지워서 data/buildings/kh/2F/photos 에 넣는다 (찍을 목록도 나온다)
+# 3) 서버를 다시 켠다
+```
+- 저장소와 서버 주소가 공개라서 사람 얼굴이나 개인정보가 나온 사진은 넣지 않는다
 
 ### AI 화재 감지 데모 (가상 CCTV)
 영상 파일에서 YOLOv8 모델이 불을 찾으면 관제 화면에 화재가 뜬다. 실제 CCTV·센서와 연결하지 않으며, 공식 화재 감지기를 대신하지 않는다.

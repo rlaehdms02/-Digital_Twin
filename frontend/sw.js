@@ -1,13 +1,14 @@
 // SafeExit 서비스 워커: 서버나 인터넷이 끊겨도 마지막으로 본 화면이 열리게 한다.
 //  - 화면 파일(html·css·js)과 건물 데이터: 먼저 서버에서 받고, 실패하면 저장본 사용 (network-first)
-//  - 파노라마 사진: 한 번 받은 사진은 저장본을 바로 사용 (cache-first)
+//  - 파노라마·현장 사진: 한 번 받은 사진은 저장본을 바로 사용 (cache-first)
 // 파일 구조를 크게 바꾸면 CACHE 이름의 숫자를 올린다 → 예전 저장본이 지워진다.
-const CACHE = "safeexit-v8";
+const CACHE = "safeexit-v9";
 const SHELL = [
   "/app/",
-  "/app/style.css?v=13",
-  "/app/minimap.js?v=13",
-  "/app/app.js?v=13",
+  "/app/style.css?v=14",
+  "/app/minimap.js?v=14",
+  "/app/photocard.js?v=14",
+  "/app/app.js?v=14",
   "/app/vendor/pannellum/pannellum.js",
   "/app/vendor/pannellum/pannellum.css",
 ];
@@ -33,7 +34,7 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") {
     // /app/?t=k7Qp2a 처럼 주소 뒤가 달라도 같은 화면 → "/app/" 하나로 저장
     event.respondWith(networkFirst(req, "/app/"));
-  } else if (url.pathname.startsWith("/pano/")) {
+  } else if (url.pathname.startsWith("/pano/") || url.pathname.startsWith("/photo/")) {
     event.respondWith(cacheFirst(req));
   } else if (
     url.pathname.startsWith("/app/") ||

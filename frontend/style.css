@@ -128,3 +128,21 @@ footer { font-size: 12px; color: #999; text-align: center; margin-top: 24px; }
 .fire.rescue .fire-map { max-height: 22vh; }
 /* '여기 있어요' 소리와 함께 화면이 번쩍 (어두운 곳에서 불빛으로 위치 알리기) */
 .fire.flash { background: #ffffff !important; color: #3e0d0d; }
+
+/* ---------- 가야 할 길 사진 카드 ---------- */
+.photo-card { padding: 8px; }
+.photo-frame { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #e9e6dd; }
+.photo-frame img, .photo-frame svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-frame .hidden { display: none; }
+.photo-arrow {
+  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%) perspective(160px) rotateX(38deg);
+  font-size: 84px; line-height: 1; color: #1d9d55; -webkit-text-stroke: 2px #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.45);
+}
+.photo-badge { position: absolute; bottom: 8px; left: 8px; font-size: 12px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 99px; padding: 3px 10px; }
+.photo-text { font-size: 19px; font-weight: 700; color: #1d6f42; text-align: center; padding: 10px 4px 4px; }
+/* 사진이 있으면 안내 카드의 화살표를 작게 해서 지도까지 한 화면에 들어오게 */
+.next.compact { padding: 12px 16px; }
+.next.compact .arrow { display: none; }
+/* '다음 지점 도착' 버튼은 화면 아래에 붙어서 따라다닌다 */
+.step-buttons { position: sticky; bottom: 8px; z-index: 10; }
+.step-buttons button { box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
